@@ -1,0 +1,2 @@
+# Trading agents: TradingAgents by Tauric Research (Apache-2.0), pinned to the reviewed commit.
+tradingagents @ git+https://github.com/TauricResearch/TradingAgents@9fa1196fffbcfd9de5146d2dd2869df84ab99838

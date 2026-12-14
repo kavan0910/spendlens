@@ -1,0 +1,47 @@
+{
+  "name": "spendlens",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "lint": "oxlint",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "start": "vite build && node server/start.ts",
+    "sync": "node server/job.ts",
+    "sync:install": "node server/job.ts --install",
+    "sync:uninstall": "node server/job.ts --uninstall",
+    "sync:status": "node server/job.ts --status",
+    "service:install": "node server/service.ts --install",
+    "service:uninstall": "node server/service.ts --uninstall",
+    "service:status": "node server/service.ts --status",
+    "remote:status": "node server/service.ts --status"
+  },
+  "dependencies": {
+    "@phosphor-icons/react": "^2.1.10",
+    "lightweight-charts": "^4.2.3",
+    "nodemailer": "^10.4.0",
+    "papaparse": "^5.7.0",
+    "pdfjs-dist": "^6.5.438",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
+    "recharts": "^3.10.1",
+    "remark-gfm": "^4.0.1",
+    "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "@types/nodemailer": "^8.0.2",
+    "@types/papaparse": "^5.5.2",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.2",
+    "oxlint": "^1.90.0",
+    "typescript": "~7.0.2",
+    "vite": "^8.3.6",
+    "vitest": "^5.1.0"
+  }
+}

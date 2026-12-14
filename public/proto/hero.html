@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>SpendLens: hero prototype</title>
+<meta name="robots" content="noindex" />
+<link rel="icon" href="/favicon.svg" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..700&family=Instrument+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<script>
+  // theme: ?theme= for testing, then the saved choice, then the system
+  (function () {
+    var q = new URLSearchParams(location.search).get('theme')
+    var t = q || localStorage.getItem('spendlens:theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+    document.documentElement.dataset.theme = t
+    document.documentElement.classList.add('js')
+  })()
+</script>
+<style>
+/* ------------------------------------------------------------------
+   SpendLens hero prototype: "the statement reconciles"
+   Structure from examples/orvante-agency (strict editorial, artboard units, parenthetical labels,
+   hairlines, wide/condensed display face). Signature adapted from signature-effects #2 (blueprint
+   reveal: the real thing underneath), acted out with the product's own data: three raw exports
+   become one statement; money that only moved between your own accounts is matched and removed.
+   Colour has one meaning each: ink = text, green = reconciled, amber = money out beyond money in.
+------------------------------------------------------------------- */
+:root {
+  --paper: #f4f3ee; --sheet: #fffefb; --ink: #17191a; --ink-2: #565b58; --ink-3: #6b706c;
+  --rule: rgb(23 25 26 / 0.12); --rule-2: rgb(23 25 26 / 0.22);
+  --green: #1f6b4f; --green-wash: rgb(31 107 79 / 0.08); --amber: #8a5d0c;
+  --slip: #fbfaf5; --slip-edge: rgb(23 25 26 / 0.10);
+  --shadow: 0 0 1px #00000014, 0 2px 2px #0000000d, 0 6px 4px #00000008, 0 14px 10px #00000006;
+  --btn: #17191a; --btn-ink: #fff;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --u: min(calc(100vw / 1440), 1.6px);
+  --font: "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  --display: "Archivo", "Instrument Sans", sans-serif;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --paper: #0a0d0c; --sheet: #111614; --ink: #e9eae6; --ink-2: #a4a9a5; --ink-3: #8a908b;
+  --rule: rgb(233 234 230 / 0.10); --rule-2: rgb(233 234 230 / 0.2);
+  --green: #4fdc9b; --green-wash: rgb(79 220 155 / 0.08); --amber: #e0b354;
+  --slip: #141a18; --slip-edge: rgb(233 234 230 / 0.08);
+  --shadow: 0 0 1px #000, 0 2px 2px #0000004d, 0 8px 6px #00000040, 0 18px 14px #00000033;
+  --btn: #e9eae6; --btn-ink: #0a0d0c;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; overflow-x: clip; }
+body { background: var(--paper); color: var(--ink); font: 400 16px/1.5 var(--font); -webkit-font-smoothing: antialiased; }
+a { color: inherit; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; border-radius: 6px; }
+
+/* ---------- frame ---------- */
+.hero { position: relative; height: 300vh; }
+.pin { position: sticky; top: 0; height: 100vh; height: 100svh; min-height: 680px; display: grid;
+  grid-template-columns: minmax(0, 5.4fr) minmax(0, 7fr); grid-template-rows: auto 1fr auto; column-gap: calc(72 * var(--u));
+  max-width: 2200px; margin: 0 auto; padding: calc(40 * var(--u)) calc(57 * var(--u)) calc(36 * var(--u)); }
+
+/* nav: Orvante's segmented pill, in the statement's colours */
+.nav { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; }
+.brand { display: flex; align-items: center; gap: 10px; font: 600 17px/1 var(--font); letter-spacing: -0.01em; text-decoration: none; margin-right: auto; }
+.brand-mark { width: 26px; height: 26px; border-radius: 7px; background: var(--ink); display: grid; place-items: center; }
+.brand-mark i { width: 12px; height: 2px; background: var(--paper); border-radius: 1px; box-shadow: 0 -4px 0 var(--paper), 0 4px 0 var(--paper); }
+.seg { position: relative; display: flex; padding: 4px; border-radius: 12px; background: var(--sheet); box-shadow: var(--shadow); }
+.seg a { position: relative; z-index: 1; padding: 8px 14px; font: 500 14px/20px var(--font); text-decoration: none; color: var(--ink-2); border-radius: 8px; transition: color 160ms var(--ease); }
+.seg a:hover, .seg a[aria-current] { color: var(--paper); }
+.seg .slider { position: absolute; z-index: 0; top: 4px; bottom: 4px; border-radius: 8px; background: var(--ink); transition: transform 280ms cubic-bezier(.2,.72,.2,1), width 280ms cubic-bezier(.2,.72,.2,1); }
+.icon-btn { width: 40px; height: 40px; border-radius: 10px; border: 0; background: var(--sheet); color: var(--ink); box-shadow: var(--shadow); display: grid; place-items: center; cursor: pointer; transition: box-shadow 160ms var(--ease), transform 160ms var(--ease); }
+.icon-btn:hover { box-shadow: 0 0 1px #0000001a, 0 1px 1px #0000000d; }
+.icon-btn:active { transform: translateY(1px); }
+.open-app { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 10px; background: var(--btn); color: var(--btn-ink); text-decoration: none; font: 500 14px/1 var(--font); }
+
+/* ---------- copy column ---------- */
+.copy { grid-column: 1; align-self: center; display: flex; flex-direction: column; gap: calc(28 * var(--u)); padding-top: 12px; min-width: 0; }
+.label { font: 500 13px/1 var(--mono); color: var(--ink-3); }
+h1 { margin: 0; font-family: var(--display); font-weight: 620; font-stretch: 66%; font-size: clamp(48px, min(calc(104 * var(--u)), 11vh), 168px); line-height: 0.88; letter-spacing: -0.045em; overflow-wrap: break-word; }
+h1 .ln { display: block; overflow: hidden; padding: 0.04em 0.06em 0.1em; margin: -0.04em -0.06em -0.1em; }
+h1 .ln > span { display: block; }
+h1 em { font-style: normal; color: var(--ink-3); }
+.lede { margin: 0; max-width: 34em; font-size: clamp(16px, calc(18 * var(--u)), 22px); line-height: 1.55; color: var(--ink-2); }
+.cta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
+.btn { display: inline-flex; align-items: center; gap: 10px; height: 52px; padding: 0 22px; border-radius: 12px; background: var(--btn); color: var(--btn-ink); font: 500 16px/1 var(--font); text-decoration: none; transition: transform 160ms var(--ease), opacity 160ms var(--ease); }
+.btn:hover { opacity: 0.9; } .btn:active { transform: scale(0.98); }
+.btn svg { transition: transform 280ms var(--ease); } .btn:hover svg { transform: translateX(3px); }
+.link { font: 500 15px/1 var(--font); color: var(--ink); text-underline-offset: 5px; text-decoration-color: var(--rule-2); }
+.link:hover { text-decoration-color: currentColor; }
+.facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--rule); margin: 0; padding: 0; list-style: none; }
+.facts li { padding: 14px 16px 0 0; font-size: 13px; line-height: 1.45; color: var(--ink-2); }
+.facts b { display: block; font: 500 13px/1.3 var(--mono); color: var(--ink); margin-bottom: 4px; }
+
+/* ---------- the stage ---------- */
+.track { grid-column: 2; grid-row: 2; min-width: 0; display: flex; align-items: center; }
+.stage { position: relative; width: 100%; margin: 0; }
+.board { position: relative; width: 100%; }
+.slip, .sheet, .row { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+.slip { border-radius: 10px; background: var(--slip); box-shadow: var(--shadow); outline: 1px solid var(--slip-edge); outline-offset: -1px; }
+.slip-head { display: flex; justify-content: space-between; gap: 8px; padding: 14px 16px 0; font: 500 13px/18px var(--font); }
+.slip-head span:last-child { font: 400 12px/18px var(--mono); color: var(--ink-3); }
+.sheet { border-radius: 12px; background: var(--sheet); box-shadow: var(--shadow); outline: 1px solid var(--slip-edge); outline-offset: -1px; }
+.sheet-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 18px 20px 0; }
+.sheet-head b { font: 600 17px/1.2 var(--font); letter-spacing: -0.01em; }
+.sheet-head span { font: 400 12px/1.2 var(--mono); color: var(--ink-3); }
+.cols { position: absolute; left: 20px; right: 20px; display: grid; font: 500 12px/1 var(--font); color: var(--ink-3); padding-bottom: 8px; border-bottom: 1px solid var(--rule); }
+
+.row { display: grid; align-items: center; font-size: 14px; white-space: nowrap; }
+.row > div { position: absolute; inset: 0; display: grid; align-items: center; padding: 0 16px; column-gap: 12px; }
+.row .raw { grid-template-columns: 88px minmax(0, 1fr) auto; font: 400 12.5px/1 var(--mono); color: var(--ink-2); }
+.row .raw .d { color: var(--ink-3); }
+.row .clean { grid-template-columns: 56px minmax(0, 1fr) minmax(150px, 24%) 112px; opacity: 0; }
+.row .d { font: 400 12.5px/1 var(--mono); color: var(--ink-3); }
+.row .n { overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+.row .n small { display: block; font: 400 12px/1.35 var(--font); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; }
+.row .c { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); overflow: hidden; }
+.row .c { display: grid; } .row .c > span { grid-area: 1 / 1; display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; }
+.row .c2 { opacity: 0; color: var(--ink); font-weight: 500; }
+.row .c i { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--dot, var(--ink-3)); }
+.row .a { font: 500 13.5px/1 var(--mono); text-align: right; font-variant-numeric: tabular-nums; }
+.row .a.in { color: var(--green); }
+.row.tight .n small { display: none; }
+.row .strip { position: absolute; inset: 2px 0; border-radius: 6px; background: var(--sheet); box-shadow: var(--shadow); opacity: 0; }
+.row .rule { position: absolute; left: 16px; right: 16px; bottom: 0; height: 1px; background: var(--rule); }
+.row .strike { position: absolute; left: 12px; right: var(--strike-r, 300px); top: 50%; height: 1.5px; background: var(--ink); transform-origin: 0 50%; transform: scaleX(0); }
+.row .tag { position: absolute; right: 136px; top: 50%; translate: 0 -50%; display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 6px; background: var(--paper); font: 500 12px/1 var(--font); color: var(--ink-2); opacity: 0; }
+
+.links { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+.links path { fill: none; stroke: var(--ink-3); stroke-width: 1.25; stroke-linecap: round; }
+
+.foot { position: absolute; left: 0; right: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 14px 196px 18px 20px; opacity: 0; }
+@media (max-width: 960px) { .stamp { padding: 5px 10px; } .stamp span { display: none; } .foot { padding-right: 16px; padding-left: 16px; } .sheet-head { padding: 16px 16px 0; } .sheet-head .long { display: none; } .cols { left: 16px; right: 16px; } }
+@media (min-width: 961px) { .sheet-head .short { display: none; } }
+.foot div { min-width: 0; }
+.foot span { display: block; font: 500 12px/1 var(--font); color: var(--ink-3); margin-bottom: 8px; }
+.foot b { display: block; font: 500 clamp(18px, calc(26 * var(--u)), 32px)/1 var(--mono); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.foot s { display: block; height: 16px; margin-top: 6px; font: 400 12px/16px var(--mono); color: var(--ink-3); text-decoration-thickness: 1px; }
+.foot .kept b { color: var(--green); }
+
+.stamp { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 14px; border: 2px solid var(--green); border-radius: 8px; color: var(--green); transform-origin: 50% 50%; opacity: 0; pointer-events: none; }
+.stamp b { font: 650 15px/1 var(--display); font-stretch: 90%; letter-spacing: 0.01em; }
+.stamp span { font: 400 11px/1.2 var(--mono); }
+
+/* readout + control under the stage */
+.under { grid-column: 2; grid-row: 3; display: flex; align-items: center; gap: 16px; padding-top: 18px; min-width: 0; }
+.progress { position: relative; flex: none; width: 120px; height: 2px; background: var(--rule); border-radius: 1px; overflow: hidden; }
+.progress i { position: absolute; inset: 0; background: var(--ink); transform-origin: 0 50%; transform: scaleX(0); }
+.readout { flex: 1; min-width: 0; font: 400 13px/1.4 var(--mono); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.toggle { flex: none; height: 36px; padding: 0 14px; border-radius: 9px; border: 1px solid var(--rule-2); background: transparent; color: var(--ink); font: 500 14px/1 var(--font); cursor: pointer; transition: background-color 160ms var(--ease); }
+.toggle:hover { background: var(--sheet); }
+
+.after { max-width: 1200px; margin: 0 auto; padding: 120px 57px 160px; color: var(--ink-2); font-size: 15px; border-top: 1px solid var(--rule); }
+
+/* entrance: once, on load; the verdict lines rise out of their slot */
+@media (prefers-reduced-motion: no-preference) {
+  .js h1 .ln > span { animation: rise 1000ms cubic-bezier(0.16, 1, 0.3, 1) both; animation-delay: calc(120ms + var(--i) * 90ms); }
+  .js .lede, .js .cta, .js .facts, .js .nav { animation: fade 700ms var(--ease) both; }
+  .js .nav { animation-delay: 0ms; } .js .lede { animation-delay: 380ms; } .js .cta { animation-delay: 460ms; } .js .facts { animation-delay: 540ms; }
+}
+@keyframes rise { from { transform: translateY(105%); } }
+@keyframes fade { from { opacity: 0; transform: translateY(10px); } }
+
+/* ---------- phone and tablet: copy first, then the stage pins on its own ---------- */
+@media (max-width: 960px) {
+  .hero { height: auto; }
+  .pin { position: static; height: auto; min-height: 0; display: block; padding: 16px 16px 0; }
+  .nav { margin-bottom: 40px; } .seg { display: none; }
+  .copy { gap: 22px; padding: 0 0 36px; }
+  .facts { grid-template-columns: 1fr; } .facts li { padding: 12px 0; border-bottom: 1px solid var(--rule); }
+  .track { display: block; height: 260vh; }
+  .stage { position: sticky; top: 64px; }
+  .under { position: sticky; bottom: 0; padding: 12px 0 calc(12px + env(safe-area-inset-bottom)); background: var(--paper); border-top: 1px solid var(--rule); margin-top: 0; }
+  .progress { width: 56px; }
+  .row .clean { grid-template-columns: 46px minmax(0, 1fr) 92px; }
+  .row .clean .c { display: none; }
+  .row { --strike-r: 116px; }
+    .after { padding: 80px 16px 120px; }
+}
+@media (max-width: 420px) { .open-app span { display: none; } .open-app { padding: 0 12px; } }
+@media (min-width: 2000px) { .row { font-size: 15px; } }
+
+/* reduced motion: no pinning, no scrubbing; the toggle switches raw ↔ reconciled with a cross-fade */
+@media (prefers-reduced-motion: reduce) {
+  .hero, .track { height: auto !important; }
+  .pin { position: relative; height: auto; }
+  .stage { position: relative; top: 0; }
+  .board { transition: opacity 300ms; }
+}
+</style>
+</head>
+<body>
+<section class="hero" id="hero" aria-labelledby="t">
+  <div class="pin">
+    <nav class="nav" aria-label="Main">
+      <a class="brand" href="/" aria-label="SpendLens home"><span class="brand-mark" aria-hidden="true"><i></i></span>SpendLens</a>
+      <div class="seg" id="seg">
+        <span class="slider" aria-hidden="true"></span>
+        <a href="#hero" aria-current="page">How it reads</a><a href="#after">Privacy</a><a href="#after">Questions</a>
+      </div>
+      <button class="icon-btn" id="theme" type="button" aria-label="Switch to dark theme">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg>
+      </button>
+      <a class="open-app" href="/" aria-label="Open SpendLens"><span>Open SpendLens</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></a>
+    </nav>
+
+    <div class="copy">
+      <span class="label">(private, read-only, yours)</span>
+      <h1 id="t"><span class="ln"><span style="--i:0">Three exports.</span></span><span class="ln"><span style="--i:1">One honest</span></span><span class="ln"><span style="--i:2">statement.</span></span></h1>
+      <p class="lede">SpendLens reads your bank, card and savings accounts, finds the money that only moved between them, and leaves the statement that’s actually true. Nothing counted twice.</p>
+      <div class="cta">
+        <a class="btn" href="/">Try it with sample data <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        <a class="link" href="/">Upload a statement file</a>
+      </div>
+      <ul class="facts">
+        <li><b>Read-only</b>Accounts connect through Plaid; it can’t move money</li>
+        <li><b>Encrypted</b>Stored on your own computer, not ours</li>
+        <li><b>Checked</b>Every total matched against your balance</li>
+      </ul>
+    </div>
+
+    <div class="track" id="track">
+      <figure class="stage" id="stage">
+        <div class="board" id="board" aria-hidden="true"></div>
+        <figcaption class="sr" id="cap">Three account exports, a chequing account, a credit card and a savings account, combine into one statement. A credit card payment and a transfer to savings are matched as money moving between your own accounts and removed, a duplicate pending charge is folded away, and the totals change from $3,695.02 in and $2,617.16 out to $2,644.12 in and $1,538.61 out, so $1,105.51 was kept.</figcaption>
+      </figure>
+    </div>
+
+    <div class="under">
+      <span class="progress" aria-hidden="true"><i id="bar"></i></span>
+      <span class="readout" id="readout">Scroll to reconcile</span>
+      <button class="toggle" id="toggle" type="button" aria-pressed="false">Reconcile</button>
+    </div>
+  </div>
+</section>
+
+<section class="after" id="after">
+  <p>Prototype: only the hero is built. Once you approve it, the rest of the page and the app’s summary card get rebuilt to match.</p>
+</section>
+
+<script>
+(function () {
+  'use strict'
+  // ---- the data: one week across three accounts (amounts in CAD) ----
+  var SRC = [
+    { id: 'chq', name: 'Chequing ••4412', file: 'chequing.csv' },
+    { id: 'card', name: 'Credit card ••1009', file: 'card-activity.csv' },
+    { id: 'sav', name: 'Savings ••7730', file: 'savings.csv' }
+  ]
+  var CAT = { Income: '#1f6b4f', Housing: '#5b7fa8', Groceries: '#7a9a3a', Transport: '#c08a2a', Subscriptions: '#8a6bb0', Dining: '#b0614a', Refund: '#1f6b4f' }
+  var R = [
+    { s: 'chq',  d: '2026-11-28', raw: 'PAYROLL DEP ACME INC',       n: 'Payroll',        sub: 'Acme Inc',            c: 'Income',        a: 2640.00 },
+    { s: 'card', d: '2026-11-29', raw: 'LOBLAWS #1123 TORONTO ON',   n: 'Loblaws',        sub: 'Groceries',           c: 'Groceries',     a: -84.17 },
+    { s: 'card', d: '2026-11-30', raw: 'PRESTO FARE/TORONTO',        n: 'Presto',         sub: 'Transit fare',        c: 'Transport',     a: -3.30 },
+    { s: 'sav',  d: '2026-11-30', raw: 'INTEREST PAID',              n: 'Interest',       sub: 'Savings',             c: 'Income',        a: 4.12 },
+    { s: 'chq',  d: '2026-12-01', raw: 'E-TFR RAGHU RENT',           n: 'Rent',           sub: 'E-transfer to Raghu', c: 'Housing',       a: -1450.00 },
+    { s: 'card', d: '2026-12-01', raw: 'SPOTIFY P0A1B2 STOCKHOLM',   n: 'Spotify',        sub: 'Monthly plan',        c: 'Subscriptions', a: -11.99 },
+    { s: 'chq',  d: '2026-12-02', raw: 'CC PMT ••1009',              n: 'Card payment',   sub: 'Chequing → card',     c: 'Transfer',      a: -612.40, x: 'pay' },
+    { s: 'card', d: '2026-12-02', raw: 'PAYMENT RECEIVED THANK YOU', n: 'Card payment',   sub: 'Chequing → card',     c: 'Transfer',      a: 612.40,  x: 'pay' },
+    { s: 'chq',  d: '2026-12-03', raw: 'TFR TO SAV ••7730',          n: 'To savings',     sub: 'Chequing → savings',  c: 'Transfer',      a: -400.00, x: 'sav' },
+    { s: 'sav',  d: '2026-12-03', raw: 'TFR FROM CHQ ••4412',        n: 'To savings',     sub: 'Chequing → savings',  c: 'Transfer',      a: 400.00,  x: 'sav' },
+    { s: 'card', d: '2026-12-04', raw: 'UBER* EATS PENDING',         n: 'Uber Eats',      sub: 'Pending, then posted',c: 'Dining',        a: -27.65,  x: 'dup' },
+    { s: 'card', d: '2026-12-04', raw: 'UBER* EATS TORONTO',         n: 'Uber Eats',      sub: 'Dinner',              c: 'Dining',        a: -27.65 },
+    { s: 'chq',  d: '2026-12-05', raw: 'INTERAC E-TFR FROM J LEE',   n: 'J. Lee',         sub: 'Paid back for dinner',c: 'Refund',        a: 38.50, refund: true }
+  ]
+  var MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
+  function niceDate(iso) { var p = iso.split('-'); return MON[+p[1] - 1] + ' ' + (+p[2]) }
+  function money(v, sign) { var s = Math.abs(v).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); return (v < 0 ? '−' : sign && v > 0 ? '+' : '') + '$' + s }
+
+  // naive totals (just adding every row) vs the truth
+  var naiveIn = 0, naiveOut = 0, inc = 0, out = 0
+  R.forEach(function (r) {
+    if (r.a > 0) naiveIn += r.a; else naiveOut -= r.a
+    if (r.x) return
+    if (r.refund) out -= r.a; else if (r.a > 0) inc += r.a; else out -= r.a
+  })
+  var kept = inc - out
+
+  // ---- build the DOM once ----
+  var board = document.getElementById('board')
+  var slips = SRC.map(function (s) {
+    var el = document.createElement('div'); el.className = 'slip'; el.style.zIndex = SRC.indexOf(s) * 2 + 1
+    el.innerHTML = '<div class="slip-head"><span>' + s.name + '</span><span>' + s.file + '</span></div>'
+    board.appendChild(el); return el
+  })
+  var sheet = document.createElement('div'); sheet.className = 'sheet'; sheet.style.zIndex = 0
+  sheet.innerHTML = '<div class="sheet-head"><b>Your statement</b><span class="range"><span class="long">Nov 28 – Dec 5, 2026 · 3 accounts</span><span class="short">Nov 28 – Dec 5</span></span></div><div class="cols"><span>Date</span><span>What</span><span class="hc">Category</span><span style="text-align:right">Amount</span></div>' +
+    '<div class="foot"><div><span>Money in</span><b id="fin">$0.00</b><s id="nin"></s></div><div><span>Money out</span><b id="fout">$0.00</b><s id="nout"></s></div><div class="kept"><span>Kept</span><b id="fkept">$0.00</b><s></s></div></div>' +
+    '<div class="stamp" id="stamp"><b>Reconciled</b><span>balances match</span></div>'
+  board.appendChild(sheet)
+  var range = sheet.querySelector('.range'), cols = sheet.querySelector('.cols'), foot = sheet.querySelector('.foot'), stamp = sheet.querySelector('.stamp')
+  var fin = sheet.querySelector('#fin'), fout = sheet.querySelector('#fout'), fkept = sheet.querySelector('#fkept'), nin = sheet.querySelector('#nin'), nout = sheet.querySelector('#nout')
+  var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('class', 'links'); svg.style.zIndex = 20; board.appendChild(svg)
+
+  // ledger order = by date (stable); a duplicate sits right after its twin
+  var order = R.map(function (r, i) { return i })
+  var keepIdx = 0
+  R.forEach(function (r, i) {
+    r.li = i
+    r.ki = r.x ? -1 : keepIdx++
+    var el = document.createElement('div'); el.className = 'row'
+    var tag = r.x === 'dup' ? 'Duplicate, folded' : r.x ? '⇄ Your own money' : ''
+    el.innerHTML =
+      '<span class="strip"></span><div class="raw"><span class="d">' + r.d + '</span><span class="n" style="font-weight:400">' + r.raw + '</span><span class="a">' + (r.a < 0 ? '-' : '') + Math.abs(r.a).toFixed(2) + '</span></div>' +
+      '<div class="clean"><span class="d">' + niceDate(r.d) + '</span><span class="n">' + r.n + '<small>' + r.sub + '</small></span><span class="c"><span class="c1"><i style="--dot:' + (CAT[r.c] || 'var(--ink-3)') + '"></i>' + (r.x === 'dup' ? 'Dining' : r.x ? 'Payment' : r.c) + '</span>' + (tag ? '<span class="c2">' + tag + '</span>' : '') + '</span><span class="a' + (r.a > 0 ? ' in' : '') + '">' + money(r.a, true) + '</span></div>' +
+      '<span class="rule"></span><span class="strike"></span>'
+    el.style.zIndex = SRC.findIndex(function (q) { return q.id === r.s }) * 2 + 2
+    board.appendChild(el)
+    r.el = el; r.raw$ = el.querySelector('.raw'); r.clean$ = el.querySelector('.clean'); r.strip$ = el.querySelector('.strip'); r.strike$ = el.querySelector('.strike'); r.c1$ = el.querySelector('.c1'); r.c2$ = el.querySelector('.c2')
+  })
+  var srcRows = {}; SRC.forEach(function (s) { srcRows[s.id] = R.filter(function (r) { return r.s === s.id }) })
+  var pairs = ['pay', 'sav', 'dup'].map(function (k) {
+    var rows = R.filter(function (r) { return r.x === k || (k === 'dup' && r.n === 'Uber Eats') })
+    var p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); svg.appendChild(p)
+    return { rows: rows, path: p }
+  })
+
+  // ---- geometry ----
+  var G = {}
+  var ROT = [-2.4, 1.1, 3.0]
+  function layout() {
+    var W = board.clientWidth, mobile = innerWidth <= 960
+    var rowH = mobile ? 40 : Math.max(30, Math.min(46, Math.floor((innerHeight - 440) / R.length)))
+    if (innerWidth >= 2000) rowH = Math.min(52, rowH + 4)
+    var head = 76, footH = mobile ? 96 : 104
+    var slipW = mobile ? W * 0.86 : W * 0.6
+    var offX = mobile ? W * 0.07 : W * 0.2, offY = mobile ? 64 : 70
+    var slipHead = 44
+    G = { W: W, rowH: rowH, head: head, slipW: slipW, mobile: mobile, slips: [] }
+    var maxBottom = 0
+    SRC.forEach(function (s, i) {
+      var h = slipHead + srcRows[s.id].length * rowH + 12
+      var sl = { x: i * offX, y: i * offY + (mobile ? 0 : 8), w: slipW, h: h, r: ROT[i] * Math.PI / 180 }
+      G.slips.push(sl); maxBottom = Math.max(maxBottom, sl.y + h + 20)
+      srcRows[s.id].forEach(function (r, k) { r.sl = sl; r.ly = slipHead + k * rowH })
+    })
+    G.sheetH = head + R.length * rowH + footH
+    G.sheetHB = head + keepIdx * rowH + footH
+    G.H = Math.max(maxBottom, G.sheetH)
+    board.style.height = G.H + 'px'
+    var colT = G.mobile ? '46px minmax(0,1fr) 92px' : '56px minmax(0,1fr) minmax(150px,24%) 112px'
+    cols.style.gridTemplateColumns = colT; cols.style.columnGap = '12px'; cols.style.top = (head - 26) + 'px'
+    cols.querySelector('.hc').style.display = G.mobile ? 'none' : ''
+    R.forEach(function (r) { r.el.style.height = rowH + 'px'; r.el.classList.toggle('tight', rowH < 38) })
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + G.H); svg.setAttribute('width', W); svg.setAttribute('height', G.H)
+    render(cur)
+  }
+
+  // ---- render at progress p (0 = raw exports, 1 = reconciled) ----
+  function clamp(v) { return v < 0 ? 0 : v > 1 ? 1 : v }
+  function ease(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2 }
+  function outq(t) { return 1 - Math.pow(1 - t, 4) }
+  function lerp(a, b, t) { return a + (b - a) * t }
+  var lastPhase = -1, cur = 0
+  var readout = document.getElementById('readout'), bar = document.getElementById('bar'), toggle = document.getElementById('toggle')
+
+  function render(p) {
+    cur = p
+    var W = G.W, rowH = G.rowH
+    var gather = ease(clamp((p - 0.04) / 0.46))
+    var match = clamp((p - 0.56) / 0.12)
+    var collapse = ease(clamp((p - 0.7) / 0.14))
+    var settle = clamp((p - 0.84) / 0.12)
+
+    // the three slips drift together and fade as the one sheet takes over
+    slips.forEach(function (el, i) {
+      var s = G.slips[i]
+      var x = lerp(s.x, 0, gather), y = lerp(s.y, 0, gather), r = lerp(s.r, 0, gather)
+      el.style.width = s.w + 'px'; el.style.height = s.h + 'px'
+      el.style.transform = 'translate(' + x + 'px,' + y + 'px) rotate(' + r + 'rad)'
+      el.style.opacity = 1 - clamp(gather / 0.45)
+    })
+    var sheetH = lerp(G.sheetH, G.sheetHB, collapse)
+    sheet.style.width = W + 'px'; sheet.style.height = sheetH + 'px'
+    sheet.style.opacity = clamp((gather - 0.5) / 0.35)
+    sheet.style.zIndex = gather > 0.7 ? 7 : 0
+    R.forEach(function (r) { r.el.style.zIndex = gather > 0.7 ? 8 : SRC.findIndex(function (q) { return q.id === r.s }) * 2 + 2 })
+    sheet.style.transform = 'translate(0,' + lerp(10, 0, gather) + 'px)'
+
+    // each row travels from its slip to its place in date order, staggered by that place
+    R.forEach(function (r) {
+      var t = ease(clamp((p - 0.04 - r.li * 0.016) / 0.3))
+      var s = r.sl
+      var sx = s.x - r.ly * Math.sin(s.r), sy = s.y + r.ly * Math.cos(s.r)
+      var ya = G.head + r.li * rowH
+      var yb = r.x ? ya : G.head + r.ki * rowH
+      var lx = lerp(sx, 0, t), ly = lerp(sy, ya, t), rot = lerp(s.r, 0, t)
+      if (!r.x) ly = lerp(ly, yb, collapse)
+      else {
+        // matched rows fold up into the row above them as the gap closes
+        var prevKeep = R.slice(0, r.li).filter(function (q) { return !q.x }).length
+        ly = lerp(ly, G.head + Math.max(0, prevKeep - 0.5) * rowH, collapse)
+      }
+      r.el.style.width = lerp(s.w, W, t) + 'px'
+      r.strip$.style.opacity = Math.sin(Math.PI * t)
+      if (t > 0 && t < 1) r.el.style.zIndex = 30 + r.li
+      var sc = r.x ? lerp(1, 0.6, collapse) : 1
+      r.el.style.transform = 'translate(' + lx + 'px,' + ly + 'px) rotate(' + rot + 'rad) scaleY(' + sc + ')'
+      var c = clamp((t - 0.7) / 0.3)
+      r.raw$.style.opacity = 1 - c; r.clean$.style.opacity = c
+      if (r.x) {
+        r.strike$.style.transform = 'scaleX(' + match + ')'
+        r.clean$.style.opacity = c * lerp(1, 0.45, match)
+        if (r.c2$) { r.c2$.style.opacity = match; r.c1$.style.opacity = 1 - match }
+        r.el.style.opacity = 1 - collapse
+      } else r.el.style.opacity = 1
+    })
+
+    // brackets that link each matched pair, drawn on the right edge
+    pairs.forEach(function (pr) {
+      var a = pr.rows[0], b = pr.rows[1]
+      var y1 = G.head + a.li * rowH + rowH / 2, y2 = G.head + b.li * rowH + rowH / 2
+      var x = W - 6, k = G.mobile ? 8 : 14
+      pr.path.setAttribute('d', 'M' + x + ' ' + y1 + ' C' + (x + k) + ' ' + y1 + ' ' + (x + k) + ' ' + y2 + ' ' + x + ' ' + y2)
+      var len = (y2 - y1) + k * 2
+      pr.path.style.strokeDasharray = len; pr.path.style.strokeDashoffset = len * (1 - match)
+      pr.path.style.opacity = 1 - collapse
+    })
+
+    // totals: what you'd get by adding everything, turning into the truth
+    foot.style.top = (sheetH - (G.mobile ? 96 : 104)) + 'px'
+    foot.style.opacity = clamp((match - 0.2) / 0.6)
+    var tt = outq(collapse * 0.6 + settle * 0.4)
+    fin.textContent = money(lerp(naiveIn, inc, tt)); fout.textContent = money(lerp(naiveOut, out, tt)); fkept.textContent = money(lerp(naiveIn - naiveOut, kept, tt))
+    nin.textContent = collapse > 0.05 ? money(naiveIn) : ''; nout.textContent = collapse > 0.05 ? money(naiveOut) : ''
+    nin.style.textDecoration = nout.style.textDecoration = 'line-through'
+    fkept.style.color = 'var(--green)'
+
+    var st = clamp((settle - 0.5) / 0.5)
+    stamp.style.opacity = st
+    stamp.style.left = (W - (G.mobile ? 118 : 186)) + 'px'; stamp.style.top = (G.mobile ? 12 : sheetH - 88) + 'px'
+    range.style.opacity = G.mobile ? 1 - st : 1
+    stamp.style.transform = 'rotate(-6deg) scale(' + lerp(1.18, 1, outq(st)) + ')'
+
+    bar.style.transform = 'scaleX(' + p + ')'
+    var phase = p < 0.03 ? 0 : p < 0.56 ? 1 : p < 0.71 ? 2 : p < 0.9 ? 3 : 4
+    if (phase !== lastPhase) {
+      lastPhase = phase
+      readout.textContent = [
+        'Three exports · 13 rows · scroll to reconcile',
+        'Reading every row and putting them in date order',
+        'Found a card payment and a savings transfer: your money, moving between your accounts',
+        'Removing what was counted twice · 1 duplicate folded',
+        '10 real transactions · balances match'
+      ][phase]
+      var done = phase === 4
+      toggle.textContent = done ? 'Show raw exports' : 'Reconcile'
+      toggle.setAttribute('aria-pressed', done ? 'true' : 'false')
+    }
+  }
+
+  // ---- input: scroll scrubs it; the button plays it either way; reduced motion snaps ----
+  var reduce = matchMedia('(prefers-reduced-motion: reduce)')
+  var hero = document.getElementById('hero'), track = document.getElementById('track')
+  function scrollP() {
+    var el = innerWidth <= 960 ? track : hero
+    var r = el.getBoundingClientRect(), span = r.height - innerHeight
+    if (span <= 0) return null
+    return clamp(-r.top / span / 0.92)
+  }
+  // Scroll sets a target; what you see follows it on a critically damped spring (no overshoot),
+  // so wheel steps glide instead of jumping. When scrolling stops, the page eases to the nearest
+  // resting state, so the statement never rests half-assembled.
+  var STOPS = [0, 0.55, 0.69, 1]   // raw exports · in date order · transfers matched · reconciled
+  var target = 0, shown = 0, vel = 0, raf = 0, last = 0, idle = 0
+  function tick(now) {
+    var dt = Math.min(0.032, (now - last) / 1000); last = now
+    var k = 140, c = 2 * Math.sqrt(k)
+    vel += (k * (target - shown) - c * vel) * dt
+    shown += vel * dt
+    if (Math.abs(target - shown) < 0.0004 && Math.abs(vel) < 0.002) { shown = target; vel = 0; render(shown); raf = 0; return }
+    render(clamp(shown)); raf = requestAnimationFrame(tick)
+  }
+  function kick() { if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick) } }
+  function scroller() { return innerWidth <= 960 ? track : hero }
+  function yFor(p) { var el = scroller(), r = el.getBoundingClientRect(); return scrollY + r.top + p * 0.92 * (r.height - innerHeight) }
+  function settleToStop() {
+    var p = scrollP(); if (p === null || p <= 0.002 || p >= 0.998) return
+    var best = STOPS.reduce(function (b, st) { return Math.abs(st - p) < Math.abs(b - p) ? st : b }, 0)
+    if (Math.abs(best - p) > 0.004) window.scrollTo({ top: yFor(best), behavior: 'smooth' })
+  }
+  function onScroll() {
+    if (reduce.matches) return
+    var p = scrollP(); if (p === null) return
+    target = p; kick()
+    clearTimeout(idle); idle = setTimeout(settleToStop, 180)
+  }
+  function playTo(t) {
+    if (reduce.matches) {
+      board.style.opacity = 0
+      setTimeout(function () { render(t); board.style.opacity = 1 }, 150)
+      return
+    }
+    window.scrollTo({ top: yFor(t), behavior: 'smooth' })
+  }
+  toggle.addEventListener('click', function () { playTo(cur > 0.9 ? 0 : 1) })
+  addEventListener('scroll', onScroll, { passive: true })
+  var rz; addEventListener('resize', function () { clearTimeout(rz); rz = setTimeout(layout, 150) })
+  reduce.addEventListener('change', function () { layout(); render(reduce.matches ? 1 : (scrollP() || 0)) })
+
+  // ---- nav: the ink pill slides to the hovered link ----
+  var seg = document.getElementById('seg'), slider = seg.querySelector('.slider'), links = seg.querySelectorAll('a')
+  function moveTo(a) { slider.style.width = a.offsetWidth + 'px'; slider.style.transform = 'translateX(' + (a.offsetLeft - 4) + 'px)'; slider.style.left = '4px' }
+  links.forEach(function (a) { a.addEventListener('mouseenter', function () { moveTo(a) }); a.addEventListener('focus', function () { moveTo(a) }) })
+  seg.addEventListener('mouseleave', function () { moveTo(seg.querySelector('[aria-current]')) })
+
+  // ---- theme ----
+  var tb = document.getElementById('theme')
+  function syncThemeLabel() { tb.setAttribute('aria-label', document.documentElement.dataset.theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme') }
+  tb.addEventListener('click', function () {
+    var t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'
+    document.documentElement.dataset.theme = t; localStorage.setItem('spendlens:theme', t); syncThemeLabel()
+  })
+  syncThemeLabel()
+
+  function start() {
+    layout(); moveTo(seg.querySelector('[aria-current]'))
+    shown = target = reduce.matches ? 1 : (scrollP() || 0)
+    render(shown); lastPhase = -1; render(cur)
+  }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(start); else start()
+  start()
+})()
+</script>
+</body>
+</html>

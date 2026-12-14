@@ -1,0 +1,114 @@
+/* ------------------------------------------------------------------
+   The reconcile hero (landing). Approved prototype: public/proto/hero.html.
+   Structure from examples/orvante-agency; signature from signature-effects #2 (blueprint reveal),
+   acted out with the product's job: three raw exports become one statement, nothing counted twice.
+   Colour: ink = text, accent green = reconciled, amber = more out than in. All classes are rc-*.
+------------------------------------------------------------------- */
+.rc {
+  --rc-sheet: var(--s1); --rc-slip: color-mix(in srgb, var(--s1) 70%, var(--bg));
+  --rc-edge: color-mix(in srgb, var(--text) 10%, transparent); --rc-rule: color-mix(in srgb, var(--text) 12%, transparent);
+  --rc-shadow: 0 0 1px #00000014, 0 2px 2px #0000000d, 0 6px 4px #00000008, 0 14px 10px #00000006;
+  --rc-u: min(calc(100vw / 1440), 1.6px);
+  --rc-top: 72px;
+  position: relative; height: 300vh;
+}
+:root[data-theme="dark"] .rc { --rc-shadow: 0 0 1px #000, 0 2px 2px #0000004d, 0 8px 6px #00000040, 0 18px 14px #00000033; }
+.rc-pin { position: sticky; top: var(--rc-top); height: calc(100svh - var(--rc-top)); min-height: 600px; display: grid;
+  grid-template-columns: minmax(0, 5.4fr) minmax(0, 7fr); grid-template-rows: 1fr auto; column-gap: calc(72 * var(--rc-u));
+  max-width: 2200px; margin: 0 auto; padding: calc(16 * var(--rc-u)) 0 calc(28 * var(--rc-u)); }
+
+.rc-copy { grid-column: 1; grid-row: 1; align-self: center; display: flex; flex-direction: column; gap: calc(26 * var(--rc-u)); min-width: 0; }
+.rc-label { font: 500 13px/1 var(--font-mono, "IBM Plex Mono", ui-monospace, monospace); color: var(--subtle); }
+.rc-title { margin: 0; font-family: "Archivo", var(--font); font-weight: 620; font-stretch: 66%; font-size: clamp(48px, min(calc(104 * var(--rc-u)), 11vh), 168px); line-height: 0.88; letter-spacing: -0.045em; overflow-wrap: break-word; color: var(--text); }
+.rc-title .ln { display: block; overflow: hidden; padding: 0.04em 0.06em 0.1em; margin: -0.04em -0.06em -0.1em; }
+.rc-title .ln > span { display: block; }
+.rc-lede { margin: 0; max-width: 34em; font-size: clamp(16px, calc(18 * var(--rc-u)), 22px); line-height: 1.55; color: var(--muted); }
+.rc-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--rc-rule); margin: 0; padding: 0; list-style: none; }
+.rc-facts li { padding: 14px 16px 0 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.rc-facts b { display: block; font: 500 13px/1.3 "IBM Plex Mono", ui-monospace, monospace; color: var(--text); margin-bottom: 4px; }
+
+.rc-track { grid-column: 2; grid-row: 1; min-width: 0; display: flex; align-items: center; }
+.rc-stage { position: relative; width: 100%; margin: 0; }
+.rc-board { position: relative; width: 100%; }
+.rc-slip, .rc-sheet, .rc-row { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+.rc-slip { border-radius: 10px; background: var(--rc-slip); box-shadow: var(--rc-shadow); outline: 1px solid var(--rc-edge); outline-offset: -1px; }
+.rc-slip-head { display: flex; justify-content: space-between; gap: 8px; padding: 14px 16px 0; font: 500 13px/18px var(--font); color: var(--text); }
+.rc-slip-head span:last-child { font: 400 12px/18px "IBM Plex Mono", ui-monospace, monospace; color: var(--subtle); }
+.rc-sheet { border-radius: 12px; background: var(--rc-sheet); box-shadow: var(--rc-shadow); outline: 1px solid var(--rc-edge); outline-offset: -1px; }
+.rc-sheet-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 18px 20px 0; }
+.rc-sheet-head b { font: 600 17px/1.2 var(--font); letter-spacing: -0.01em; color: var(--text); }
+.rc-sheet-head .rc-range { font: 400 12px/1.2 "IBM Plex Mono", ui-monospace, monospace; color: var(--subtle); }
+.rc-cols { position: absolute; left: 20px; right: 20px; display: grid; column-gap: 12px; font: 500 12px/1 var(--font); color: var(--subtle); padding-bottom: 8px; border-bottom: 1px solid var(--rc-rule); }
+
+.rc-row { font-size: 14px; white-space: nowrap; color: var(--text); }
+.rc-row > div { position: absolute; inset: 0; display: grid; align-items: center; padding: 0 16px; column-gap: 12px; }
+.rc-raw { grid-template-columns: 88px minmax(0, 1fr) auto; font: 400 12.5px/1 "IBM Plex Mono", ui-monospace, monospace; color: var(--muted); }
+.rc-raw .d { color: var(--subtle); }
+.rc-clean { grid-template-columns: 56px minmax(0, 1fr) minmax(150px, 24%) 112px; opacity: 0; }
+.rc-row .d { font: 400 12.5px/1 "IBM Plex Mono", ui-monospace, monospace; color: var(--subtle); }
+.rc-row .n { overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+.rc-row .n small { display: block; font: 400 12px/1.35 var(--font); color: var(--subtle); overflow: hidden; text-overflow: ellipsis; }
+.rc-row.tight .n small { display: none; }
+.rc-row .c { display: grid; font-size: 13px; color: var(--muted); overflow: hidden; }
+.rc-row .c > span { grid-area: 1 / 1; display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; }
+.rc-row .c2 { opacity: 0; color: var(--text); font-weight: 500; }
+.rc-row .c i { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--dot, var(--subtle)); }
+.rc-row .a { font: 500 13.5px/1 "IBM Plex Mono", ui-monospace, monospace; text-align: right; font-variant-numeric: tabular-nums; }
+.rc-row .a.in { color: var(--accent); }
+.rc-strip { position: absolute; inset: 2px 0; border-radius: 6px; background: var(--rc-sheet); box-shadow: var(--rc-shadow); opacity: 0; }
+.rc-rule { position: absolute; left: 16px; right: 16px; bottom: 0; height: 1px; background: var(--rc-rule); }
+.rc-strike { position: absolute; left: 12px; right: var(--rc-strike-r, 300px); top: 50%; height: 1.5px; background: var(--text); transform-origin: 0 50%; transform: scaleX(0); }
+
+.rc-links { position: absolute; inset: 0; overflow: visible; pointer-events: none; z-index: 20; }
+.rc-links path { fill: none; stroke: var(--subtle); stroke-width: 1.25; stroke-linecap: round; }
+
+.rc-foot { position: absolute; left: 0; right: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 14px 196px 18px 20px; opacity: 0; }
+.rc-foot div { min-width: 0; }
+.rc-foot span { display: block; font: 500 12px/1 var(--font); color: var(--subtle); margin-bottom: 8px; }
+.rc-foot b { display: block; font: 500 clamp(18px, calc(26 * var(--rc-u)), 32px)/1 "IBM Plex Mono", ui-monospace, monospace; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--text); }
+.rc-foot s { display: block; height: 16px; margin-top: 6px; font: 400 12px/16px "IBM Plex Mono", ui-monospace, monospace; color: var(--subtle); }
+.rc-foot .kept b { color: var(--accent); }
+
+.rc-stamp { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 14px; border: 2px solid var(--accent); border-radius: 8px; color: var(--accent); transform-origin: 50% 50%; opacity: 0; pointer-events: none; }
+.rc-stamp b { font: 650 15px/1 "Archivo", var(--font); font-stretch: 90%; letter-spacing: 0.01em; }
+.rc-stamp span { font: 400 11px/1.2 "IBM Plex Mono", ui-monospace, monospace; }
+
+.rc-under { grid-column: 2; grid-row: 2; display: flex; align-items: center; gap: 16px; padding-top: 18px; min-width: 0; }
+.rc-progress { position: relative; flex: none; width: 120px; height: 2px; background: var(--rc-rule); border-radius: 1px; overflow: hidden; }
+.rc-progress i { position: absolute; inset: 0; background: var(--text); transform-origin: 0 50%; transform: scaleX(0); }
+.rc-readout { flex: 1; min-width: 0; font: 400 13px/1.4 "IBM Plex Mono", ui-monospace, monospace; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rc-toggle { flex: none; height: 36px; padding: 0 14px; border-radius: 9px; border: 1px solid var(--line-hover); background: transparent; color: var(--text); font: 500 14px/1 var(--font); cursor: pointer; transition: background-color 160ms var(--ease); }
+.rc-toggle:hover { background: var(--s1); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .rc-title .ln > span { animation: rc-rise 1000ms cubic-bezier(0.16, 1, 0.3, 1) both; animation-delay: calc(120ms + var(--i) * 90ms); }
+  .rc-lede, .rc-copy .lp-cta, .rc-facts { animation: rc-fade 700ms var(--ease) both; }
+  .rc-lede { animation-delay: 380ms; } .rc-copy .lp-cta { animation-delay: 460ms; } .rc-facts { animation-delay: 540ms; }
+}
+@keyframes rc-rise { from { transform: translateY(105%); } }
+@keyframes rc-fade { from { opacity: 0; transform: translateY(10px); } }
+
+@media (max-width: 960px) {
+  .rc { height: auto; }
+  .rc-pin { position: static; height: auto; min-height: 0; display: block; padding: 8px 0 0; }
+  .rc-copy { gap: 22px; padding: 0 0 36px; }
+  .rc-facts { grid-template-columns: 1fr; } .rc-facts li { padding: 12px 0; border-bottom: 1px solid var(--rc-rule); }
+  .rc-track { display: block; height: 260vh; }
+  .rc-stage { position: sticky; top: 80px; }
+  .rc-under { position: sticky; bottom: 0; z-index: 5; padding: 12px 0 calc(12px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--rc-rule); }
+  .rc-progress { width: 56px; }
+  .rc-clean { grid-template-columns: 46px minmax(0, 1fr) 92px; }
+  .rc-clean .c { display: none; }
+  .rc-row { --rc-strike-r: 116px; }
+  .rc-stamp { padding: 5px 10px; } .rc-stamp span { display: none; }
+  .rc-foot { padding-right: 16px; padding-left: 16px; }
+  .rc-sheet-head { padding: 16px 16px 0; } .rc-sheet-head .long { display: none; } .rc-cols { left: 16px; right: 16px; }
+}
+@media (min-width: 961px) { .rc-sheet-head .short { display: none; } }
+@media (min-width: 2000px) { .rc-row { font-size: 15px; } }
+@media (prefers-reduced-motion: reduce) {
+  .rc, .rc-track { height: auto !important; }
+  .rc-pin { position: relative; height: auto; }
+  .rc-stage { position: relative; top: 0; }
+  .rc-board { transition: opacity 300ms; }
+}

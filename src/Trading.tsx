@@ -4,6 +4,7 @@ import remarkGfm from 'remark-gfm'
 import { CheckCircle, CircleNotch, ClockCounterClockwise, Lightbulb, Robot, UsersThree, WarningCircle } from '@phosphor-icons/react'
 import PaperPortfolio from './PaperPortfolio'
 import { ANALYSTS, RATING, trading, type Analysis, type Health, type Job, type Latest, type Rating, type RunSummary, type Underlying } from './lib/trading/api'
+import { fig, maskText } from './lib/privacy'
 
 /**
  * Trading agents (TradingAgents by Tauric Research): a team of AI analysts studies one stock, a bull and a bear
@@ -220,7 +221,7 @@ function Result({ a, runs, onOpen }: { a: Analysis; runs: RunSummary[]; onOpen: 
           {REPORTS.filter(x => a.reports[x.key]?.trim()).map((x, i) => (
             <details key={a.id + x.key} className="tr-report" open={i === 0}>
               <summary><b>{x.title}</b> <span className="muted small">{x.who}</span></summary>
-              <div className="md"><ReactMarkdown remarkPlugins={[remarkGfm]}>{a.reports[x.key]}</ReactMarkdown></div>
+              <div className="md"><ReactMarkdown remarkPlugins={[remarkGfm]}>{maskText(a.reports[x.key])}</ReactMarkdown></div>
             </details>
           ))}
         </div>
@@ -233,7 +234,7 @@ function Result({ a, runs, onOpen }: { a: Analysis; runs: RunSummary[]; onOpen: 
             <dt>Debate</dt><dd>{req ? `${DEPTH_LABEL[req.depth] ?? req.depth} (${req.depth} round${req.depth > 1 ? 's' : ''})` : `${(a.settings as any)?.max_debate_rounds ?? '–'} round(s)`}</dd>
             <dt>Models</dt><dd>{a.settings ? `${(a.settings as any).quick_think_llm} for analysts, ${(a.settings as any).deep_think_llm} for managers` : '–'}</dd>
             {v && <><dt>Researched</dt><dd>{a.ticker} instead of {v.fund} ({v.leverage}x {v.direction})</dd></>}
-            <dt>Your portfolio</dt><dd>{!req ? '–' : !req.portfolio ? 'Not shared' : `${req.portfolio.currency} ${req.portfolio.cash.toLocaleString()} cash; ${req.portfolio.positions.length ? req.portfolio.positions.map(p => `${Math.abs(p.quantity).toLocaleString()} ${p.ticker}${p.quantity < 0 ? ' short' : ''}${p.average_price ? ` at ${p.average_price.toFixed(2)}` : ''}`).join(', ') : 'no position'}`}</dd>
+            <dt>Your portfolio</dt><dd>{!req ? '–' : !req.portfolio ? 'Not shared' : `${req.portfolio.currency} ${fig(req.portfolio.cash.toLocaleString())} cash; ${req.portfolio.positions.length ? req.portfolio.positions.map(p => `${fig(Math.abs(p.quantity).toLocaleString())} ${p.ticker}${p.quantity < 0 ? ' short' : ''}${p.average_price ? ` at ${p.average_price.toFixed(2)}` : ''}`).join(', ') : 'no position'}`}</dd>
             {a.settings && (a.settings as any).version && <><dt>Framework</dt><dd>TradingAgents {(a.settings as any).version}</dd></>}
           </dl>
         </details>

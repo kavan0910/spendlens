@@ -13,6 +13,8 @@ import Couch from './Couch'
 import Trips, { hasTrips } from './TripsSlot'
 import Landing from './Landing'
 import { ThemeToggle } from './Theme'
+import { PrivacyToggle } from './Privacy'
+import { setPrivate, isPrivate, usePrivacy } from './lib/privacy'
 import { Footer, LegalPage, NotFound } from './Pages'
 import Assistant from './Assistant'
 import Bills from './Bills'
@@ -72,6 +74,18 @@ export default function App() {
     return { ...s, bills: next, billsGone: gone }
   })
   const fileRef = useRef<HTMLInputElement>(null)
+  usePrivacy() // re-render every figure when privacy mode flips
+  // Shift+H hides or shows every amount (ignored while typing)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.shiftKey || e.metaKey || e.ctrlKey || e.altKey || e.key.toLowerCase() !== 'h') return
+      const t = e.target as HTMLElement | null
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return
+      e.preventDefault(); setPrivate(!isPrivate())
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [])
   const $ = money(currency)
   const bank = useBank((server, items, sw) => setState(s => {
     // the first time a bank is connected, switch the display currency to the accounts' currency
@@ -1053,6 +1067,7 @@ function Header({ children, currency, setCurrency, tabs, landing }: { children?:
         {tabs && <div className="side-nav"><span className="side-label" id="side-pages">Pages</span>{tabs}</div>}
         <div className="side-foot">
           {children}
+          <PrivacyToggle />
           <ThemeToggle />
           <select className="noprint cur" value={currency} onChange={e => setCurrency(e.target.value)} aria-label="Currency">{CURRENCIES.map(c => <option key={c}>{c}</option>)}</select>
         </div>
@@ -1065,6 +1080,7 @@ function Header({ children, currency, setCurrency, tabs, landing }: { children?:
           {tabs}
           {landing && <nav className="nav-links" aria-label="Page sections"><a href="#features">Features</a><a href="#how">How it works</a><a href="#faq">FAQ</a></nav>}
           {children}
+          {!landing && <PrivacyToggle />}
           <ThemeToggle />
           {!landing && <select className="noprint" value={currency} onChange={e => setCurrency(e.target.value)} aria-label="Currency">{CURRENCIES.map(c => <option key={c}>{c}</option>)}</select>}
         </div>

@@ -6,6 +6,7 @@ import { positions as toPositions } from './lib/invest'
 import { useInvest } from './lib/useInvest'
 import { seedFromHoldings } from './lib/trading/holdings'
 import { couch, VERDICT, type CouchHealth, type CouchJob, type CouchRun, type CouchSummary, type Holding } from './lib/couch'
+import { fig, maskText } from './lib/privacy'
 
 /**
  * Couch Investor agent: a Claude Code subagent built from every video of the Couch Investor YouTube channel (2020-2026).
@@ -104,7 +105,7 @@ export default function Couch() {
           <button className="btn primary" type="submit" disabled={running || !sym || health?.agentReady === false}><CouchIcon size={15} /> {running ? 'Thinking…' : 'Ask Neil'}</button>
         </form>
         <input className="couch-q" type="text" value={question} onChange={e => setQuestion(e.target.value)} maxLength={500} placeholder="Optional question, e.g. Should I add after this drop? Is $80 a good entry?" aria-label="Your question" />
-        {sym && useHolding && <p className="muted small">{held ? <>You own <b>{held.qty.toLocaleString()}</b> {sym}{held.avgCost ? <> at {held.avgCost.toFixed(2)} {held.currency}</> : null}{held.weightPct != null ? <>, about {held.weightPct.toFixed(1)}% of your portfolio</> : null}. The agent will take that into account.</> : <>No {sym} found in your connected holdings, so the agent will treat it as a new position.</>}</p>}
+        {sym && useHolding && <p className="muted small">{held ? <>You own <b>{fig(held.qty.toLocaleString())}</b> {sym}{held.avgCost ? <> at {fig(held.avgCost.toFixed(2))} {held.currency}</> : null}{held.weightPct != null ? <>, about {held.weightPct.toFixed(1)}% of your portfolio</> : null}. The agent will take that into account.</> : <>No {sym} found in your connected holdings, so the agent will treat it as a new position.</>}</p>}
         {health && !health.agentReady && <p className="act-err" role="alert">The Couch Investor agent was not found in {health.agentDir}. Set COUCH_AGENT_DIR in .env.local to its folder and restart SpendLens.</p>}
         {health && health.agentReady && !health.cliReady && <p className="act-err" role="alert">Claude Code was not found on this Mac. If it is installed, it may be updating; try again in a moment. Otherwise install it (claude.ai/code) and sign in once, or set COUCH_CLAUDE_BIN.</p>}
         {err && <p className="act-err" role="alert">{err}</p>}
@@ -146,7 +147,7 @@ function Result({ r }: { r: CouchRun }) {
       <div className="mk-head">
         <div>
           <h3>{r.symbol} {r.verdict && <span className={`tag ${v!.cls}`}>{r.verdict}</span>} {r.conviction && <span className="muted small">{r.conviction} conviction</span>}</h3>
-          <p className="sub">{v ? `${v.plain}. ` : ''}{fmtWhen(r.finishedAt)} · took {fmtDur(r.seconds)}{r.holding ? ` · knew you own ${r.holding.qty.toLocaleString()} shares` : ''}{r.question ? ` · asked: "${r.question}"` : ''}</p>
+          <p className="sub">{v ? `${v.plain}. ` : ''}{fmtWhen(r.finishedAt)} · took {fmtDur(r.seconds)}{r.holding ? ` · knew you own ${fig(r.holding.qty.toLocaleString())} shares` : ''}{r.question ? ` · asked: "${r.question}"` : ''}</p>
         </div>
       </div>
       {r.headline && <p className="couch-headline">{r.headline}</p>}
@@ -161,7 +162,7 @@ function Result({ r }: { r: CouchRun }) {
       {r.report && (
         <details className="tr-report" open={!r.headline}>
           <summary><b>Neil's full answer</b> <span className="muted small">with his past calls and the numbers he used</span></summary>
-          <div className="md"><ReactMarkdown remarkPlugins={[remarkGfm]}>{r.report}</ReactMarkdown></div>
+          <div className="md"><ReactMarkdown remarkPlugins={[remarkGfm]}>{maskText(r.report)}</ReactMarkdown></div>
         </details>
       )}
       {r.log.length > 0 && (

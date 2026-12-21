@@ -3,8 +3,9 @@ import { Camera, Plus, Receipt, Trash as Trash2, X } from '@phosphor-icons/react
 import { billImage, scanBill, type Bill, type BillItem } from './lib/bills'
 import { money } from './lib/store'
 import type { Txn } from './lib/types'
+import { amt } from './lib/privacy'
 
-const cents = (c: string) => { try { const f = new Intl.NumberFormat(undefined, { style: 'currency', currency: c }); return (n: number) => f.format(n) } catch { return (n: number) => n.toFixed(2) } }
+const cents = (c: string) => { try { const f = new Intl.NumberFormat(undefined, { style: 'currency', currency: c }); return (n: number) => amt(f.format(n)) } catch { return (n: number) => amt(n.toFixed(2)) } }
 
 /**
  * Attach a bill photo to a transaction and keep the list of items bought.

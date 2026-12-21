@@ -17,6 +17,7 @@ import { summarizeSentiment } from './lib/sentiment'
 import { money } from './lib/store'
 import type { BankHook } from './lib/useBank'
 import { keyOf, useInvest, useMarket, useQuotes, useRates } from './lib/useInvest'
+import { fig, maskText, usePrivacy } from './lib/privacy'
 
 const PALETTE = ['var(--accent)', 'var(--good)', '#d9a441', '#6b8fb5', '#8a6a8a', '#b08968', '#8fa88a', '#c4673f', '#4f8a85', '#8fa04a', '#9a9486']
 const pc = (x: number | null, d = 1) => (x == null ? '–' : `${x >= 0 ? '+' : '−'}${Math.abs(x * 100).toFixed(d)}%`)
@@ -33,6 +34,7 @@ export default function Investments({ bank, base, fx: fxUser, onRate, apiKey, on
   bank: BankHook; base: string; fx: Rates; onRate: (ccy: string, value?: number) => void; apiKey: string; onOpenAccounts: () => void; onOpenChat: () => void
   netDeposits: Record<string, number>; onNetDeposit: (accountId: string, value: number | null) => void
 }) {
+  usePrivacy()
   const $ = money(base)
   const inv = useInvest(bank.linkVersion)
   const items = inv.data?.items
@@ -311,7 +313,7 @@ export default function Investments({ bank, base, fx: fxUser, onRate, apiKey, on
                 <tr key={p.key}>
                   <td>{p.residual ? <b>Cash (not itemised by your broker)</b> : <><b>{p.isCash ? 'Cash' : p.ticker ?? p.name}</b>{!p.isCash && p.ticker && <span className="muted"> · {p.name}</span>}</>}<span className="tag mini">{typeLabel(p.type)}</span>{p.leveraged && <span className="tag mini bad" title="2x/3x leveraged fund">leveraged</span>}</td>
                   <td className="muted">{p.account}</td>
-                  <td className="r num">{p.isCash ? '' : p.qty.toLocaleString('en-CA', { maximumFractionDigits: 4 })}</td>
+                  <td className="r num">{p.isCash ? '' : fig(p.qty.toLocaleString('en-CA', { maximumFractionDigits: 4 }))}</td>
                   <td className="r num">{p.isCash ? '' : <>{px(p.price, p.currency)}{p.live && <span className={`tag mini ${p.live.isLive ? 'ok' : ''}`} title={`${p.live.source} · ${new Date(p.live.asOf).toLocaleString()}`}>{p.live.isLive ? 'live' : 'close'}</span>}</>}</td>
                   <td className={`r num ${p.live?.changePct == null ? '' : p.live.changePct >= 0 ? 'up' : 'down'}`}>{p.live?.changePct == null ? '' : pc(p.live.changePct / 100)}</td>
                   <td className="r num">{v == null ? px(p.value, p.currency) : $.full(v)}{p.currency !== base && <span className="tag mini">{p.currency}</span>}</td>
@@ -415,7 +417,7 @@ export default function Investments({ bank, base, fx: fxUser, onRate, apiKey, on
           <button className="btn primary" onClick={analyse} disabled={ai.loading || !hasHoldings}>{ai.loading ? <RefreshCw size={14} className="spin" /> : <Sparkles size={14} />} {ai.text ? 'Analyse again' : 'Analyse my portfolio'}</button></div>
         {!hasHoldings && <div className="muted">Available once holdings are connected.</div>}
         {ai.error && <div className="acc-err">{ai.error} {!apiKey && <button className="tag" onClick={onOpenChat}>Open Ask AI</button>}</div>}
-        {ai.text && <div className="md ai-out"><ReactMarkdown remarkPlugins={[remarkGfm]}>{ai.text}</ReactMarkdown></div>}
+        {ai.text && <div className="md ai-out"><ReactMarkdown remarkPlugins={[remarkGfm]}>{maskText(ai.text)}</ReactMarkdown></div>}
       </div>
 
       <div className="card c12 disclaimer"><AlertTriangle size={14} /> SpendLens shows information about your own accounts, not investment advice. Risk scores and sentiment are simple, transparent estimates; past performance does not predict future results. Cost basis and history depend on what your broker reports.</div>

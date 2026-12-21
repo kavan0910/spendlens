@@ -1,3 +1,4 @@
+import { amt } from './privacy'
 import { useEffect, useState } from 'react'
 import type { ImportReport, Txn } from './types'
 import { setCustomCategories, type Category } from './categorize'
@@ -29,5 +30,5 @@ export function money(currency: string) {
   const loc = LOCALES[currency] ?? 'en-US'
   const full = new Intl.NumberFormat(loc, { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }) // exact, to the cent
   const compact = new Intl.NumberFormat(loc, { style: 'currency', currency, notation: 'compact', maximumFractionDigits: 1 })
-  return { full: (n: number) => full.format(n), compact: (n: number) => compact.format(n) }
+  return { full: (n: number) => amt(full.format(n)), compact: (n: number) => amt(compact.format(n)) }
 }

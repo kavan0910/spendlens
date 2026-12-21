@@ -4,6 +4,7 @@ import { positions as toPositions } from './lib/invest'
 import { useInvest } from './lib/useInvest'
 import { seedFromHoldings } from './lib/trading/holdings'
 import { RATING, trading, type FollowRule, type Latest, type PaperPositionRow, type Portfolio } from './lib/trading/api'
+import { amt, fig, usePrivacy } from './lib/privacy'
 
 /**
  * Paper trading on top of the user's real portfolio: holdings are copied (quantity and average cost) into a
@@ -24,7 +25,8 @@ export default function PaperPortfolio({ base, onAsk, onOpen, latest, followRule
   const [startCash, setStartCash] = useState('10000')
   const qtyRef = useRef<HTMLInputElement>(null)
 
-  const money = useMemo(() => { try { const f = new Intl.NumberFormat(undefined, { style: 'currency', currency: base }); return (n: number) => f.format(n) } catch { return (n: number) => n.toFixed(2) } }, [base])
+  const money = useMemo(() => { try { const f = new Intl.NumberFormat(undefined, { style: 'currency', currency: base }); return (n: number) => amt(f.format(n)) } catch { return (n: number) => amt(n.toFixed(2)) } }, [base])
+  usePrivacy()
   const px = (n: number | null, ccy: string) => { if (n == null) return '–'; try { return new Intl.NumberFormat(undefined, { style: 'currency', currency: ccy, maximumFractionDigits: n < 1 ? 4 : 2 }).format(n) } catch { return n.toFixed(2) } }
   const signed = (n: number) => `${n >= 0 ? '+' : '−'}${money(Math.abs(n))}`
 
@@ -61,7 +63,7 @@ export default function PaperPortfolio({ base, onAsk, onOpen, latest, followRule
             <div className="tablewrap"><table>
               <thead><tr><th>Holding</th><th className="r">Quantity</th><th className="r">Average cost <span className="muted small">(listing currency)</span></th></tr></thead>
               <tbody>{seed.positions.map(p => (
-                <tr key={p.symbol}><td><b>{p.symbol}</b> <span className="muted small">{p.name}</span></td><td className="r num">{+p.qty.toFixed(4)}</td><td className="r num">{p.avgCost != null ? p.avgCost.toLocaleString(undefined, { maximumFractionDigits: p.avgCost < 1 ? 4 : 2 }) : <span className="muted">today's price</span>}</td></tr>
+                <tr key={p.symbol}><td><b>{p.symbol}</b> <span className="muted small">{p.name}</span></td><td className="r num">{fig(+p.qty.toFixed(4))}</td><td className="r num">{p.avgCost != null ? fig(p.avgCost.toLocaleString(undefined, { maximumFractionDigits: p.avgCost < 1 ? 4 : 2 })) : <span className="muted">today's price</span>}</td></tr>
               ))}</tbody>
             </table></div>
             <p className="muted small" style={{ marginTop: 8 }}>
@@ -149,7 +151,7 @@ export default function PaperPortfolio({ base, onAsk, onOpen, latest, followRule
         <details className="tr-params" open={a.trades.length <= 5}><summary>Paper trades ({a.trades.length})</summary>
           <div className="tr-log">{a.trades.slice(0, 25).map((x, i) => (
             <div key={i} className="tr-line"><span className="muted">{new Date(x.ts).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>{' '}
-              <span className={`tag mini ${x.side === 'buy' ? 'ok' : 'bad'}`}>{x.side}</span> <b>{+x.qty.toFixed(4)} {x.symbol}</b> at {px(x.price, x.currency)} · {money(x.value)} <span className="muted">· {x.reason}</span></div>
+              <span className={`tag mini ${x.side === 'buy' ? 'ok' : 'bad'}`}>{x.side}</span> <b>{fig(+x.qty.toFixed(4))} {x.symbol}</b> at {px(x.price, x.currency)} · {money(x.value)} <span className="muted">· {x.reason}</span></div>
           ))}</div>
         </details>
       )}

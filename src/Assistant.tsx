@@ -8,6 +8,7 @@ import { money } from './lib/store'
 import { buildContext, streamChat, type Msg } from './lib/llm'
 import { loadChats, newChatId, saveChats, titleOf, whenLabel, type Chat } from './lib/chats'
 import type { Txn } from './lib/types'
+import { maskText, usePrivacy } from './lib/privacy'
 
 const SUGGESTIONS = [
   'Where can I cut spending the most?',
@@ -29,6 +30,7 @@ export default function Assistant({ open, onClose, txns, data, onData, currency,
   const abort = useRef<AbortController | null>(null)
   const end = useRef<HTMLDivElement>(null)
   const context = useMemo(() => buildContext(txns, currency), [txns, currency, data.customCategories])
+  usePrivacy()
   const fmt = money(currency).full
 
   const active = chats.find(c => c.id === activeId) ?? null
@@ -147,7 +149,7 @@ export default function Assistant({ open, onClose, txns, data, onData, currency,
                   ? <div key={i} className="msg user">{m.content}</div>
                   : <div key={i} className="msg assistant md">
                       {m.content
-                        ? <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: p => <a {...p} target="_blank" rel="noreferrer" />, table: p => <div className="md-table"><table {...p} /></div> }}>{m.content}</ReactMarkdown>
+                        ? <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: p => <a {...p} target="_blank" rel="noreferrer" />, table: p => <div className="md-table"><table {...p} /></div> }}>{maskText(m.content)}</ReactMarkdown>
                         : m.actions?.length ? <p className="act-hint">Here's what I'd change. Review it, then tap Apply.</p>
                         : (busy && i === msgs.length - 1 ? <span className="typing"><i /><i /><i /><em>Analysing your transactions…</em></span> : null)}
                                           {m.actions?.map(a => (

@@ -98,15 +98,22 @@ export function useBank(onData: (txns: ServerTxn[], items: BankItem[], splitwise
     }
   }, [openLink])
 
-  // a "sign in again" email links to #signin=<connection>: once the app is unlocked and that connection is loaded, open its sign-in
+  // a "sign in again" email links to #signin=<connection>: once unlocked and loaded, point the Accounts panel at that connection.
+  // It does not open the bank's sign-in by itself: iPhones need a tap for that, and the panel shows any error.
+  const [signinId, setSigninId] = useState<string | null>(null)
   const items = status?.items
   useEffect(() => {
-    const m = /^#signin=([^&]+)/.exec(location.hash)
-    if (!m || !items) return
-    const id = decodeURIComponent(m[1])
-    history.replaceState(null, '', location.pathname + location.search)
-    if (items.some(i => i.id === id && i.provider !== 'demo')) void openLink(id)
-  }, [items, openLink])
+    const take = () => {
+      const m = /^#signin=([^&]+)/.exec(location.hash)
+      if (!m || !items) return
+      const id = decodeURIComponent(m[1])
+      history.replaceState(null, '', location.pathname + location.search)
+      if (items.some(i => i.id === id && i.provider !== 'demo')) setSigninId(id)
+    }
+    take()
+    addEventListener('hashchange', take)          // the link can land in a tab that is already open
+    return () => removeEventListener('hashchange', take)
+  }, [items])
 
   const run = useCallback(async (fn: () => Promise<unknown>) => {
     setError(''); setSyncing(true)
@@ -118,6 +125,7 @@ export function useBank(onData: (txns: ServerTxn[], items: BankItem[], splitwise
     checking,
     refresh: () => refresh(true, true),
     openLink,
+    signinId, clearSignin: () => setSigninId(null),
     addDemo: (key: string) => run(() => bank.demo(key)),
     syncOne: (id: string) => refresh(true, true, id),
     disconnect: (id: string) => run(() => bank.remove(id)),

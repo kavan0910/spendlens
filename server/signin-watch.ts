@@ -76,7 +76,7 @@ export function signinEmail(bank: string, itemId: string, appUrl: string | undef
     text: [
       `${bank} stopped sharing new transactions with SpendLens until you sign in again.`,
       '',
-      link ? `Open this link on your phone or Mac. After Face ID, the bank's sign-in opens; enter your password and the code it sends you:\n${link}`
+      link ? `Open this link on your phone or Mac. After Face ID, SpendLens shows ${bank} with Reconnect ready: tap it, sign in and enter the code it sends you:\n${link}`
         : 'Open SpendLens and tap "sign in again" at the top of the page.',
       '',
       'SpendLens never signs in for you and does not store your bank password.',

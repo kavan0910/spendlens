@@ -45,6 +45,8 @@ export interface PlaidProvider extends Provider {
   env: string
   linkToken(accessToken?: string, opts?: { investments?: boolean }): Promise<string>
   exchange(publicToken: string): Promise<{ accessToken: string; itemId: string }>
+  /** The connection's current error code from /item/get (null when healthy). Reads status only; it does not contact the bank. */
+  itemError(item: { accessToken?: string }): Promise<string | null>
 }
 
 export function createPlaid(cfg: PlaidConfig): PlaidProvider {
@@ -109,6 +111,7 @@ export function createPlaid(cfg: PlaidConfig): PlaidProvider {
       }
       throw new PlaidError('Sync kept changing while paging', 'SYNC_RETRY', 500)
     },
+    async itemError(item) { const j = await post('/item/get', { access_token: item.accessToken }); return j.item?.error?.error_code ?? null },
     async refresh(item) { await post('/transactions/refresh', { access_token: item.accessToken }) },
     async accounts(item) { return (await post('/accounts/get', { access_token: item.accessToken })).accounts as RawAccount[] },
     async investments(item, range) {

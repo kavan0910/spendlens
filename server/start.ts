@@ -3,18 +3,26 @@ import { createServer } from 'node:http'
 import { extname, join, normalize } from 'node:path'
 import { loadEnv } from './env.ts'
 import { checkAccess, SECURITY_HEADERS } from './access.ts'
-import { buildBankApi, buildCouch, buildLock, buildMarkets, buildTrading } from './index.ts'
+import { buildBankDeps, buildCouch, buildLock, buildMarkets, buildTrading } from './index.ts'
+import { createBankApi } from './api.ts'
+import { createMailer } from './markets/mailer.ts'
+import { createSigninWatch } from './signin-watch.ts'
 
 /** Serves the built app (dist/) and the bank API from one process. Binds to localhost only. */
 const env = loadEnv()
 const root = process.cwd()
 const dist = join(root, 'dist')
-const api = buildBankApi(env, root)
+const bankDeps = buildBankDeps(env, root)
+const api = createBankApi(bankDeps)
 const markets = buildMarkets(env, root)
 const trading = buildTrading(env, root)
 const couch = buildCouch(env, root)
 const lock = buildLock(root)
 markets.scanner.start()   // background signal scan + email alerts
+// emails a one-tap link when a bank asks you to sign in again (it never signs in for you)
+const mailer = createMailer(env)
+const signinTo = (env.SIGNIN_EMAIL_TO || '').split(/[,;]/).map(x => x.trim()).filter(Boolean)   // bank sign-in links go only to addresses you name
+createSigninWatch({ store: bankDeps.store, plaid: bankDeps.plaid, appUrl: env.SPENDLENS_URL || undefined, send: async (s, t) => signinTo.length > 0 && mailer.sendNotice(s, t, signinTo) }).start()
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml',
   '.json': 'application/json', '.csv': 'text/csv', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.map': 'application/json',

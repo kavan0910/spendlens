@@ -40,6 +40,7 @@ export interface Item {
   invest?: InvestData
   refreshedAt?: number                       // last time we asked Plaid to fetch from the bank right now (/transactions/refresh)
   refreshNote?: string | null                // why that isn't available, when it isn't
+  signinAlertAt?: number                     // last "sign in again" email for this connection; cleared once it works again
 }
 /** One Splitwise expense reduced to what SpendLens needs: what the account owner paid and what they owe. */
 export interface SwRecord {

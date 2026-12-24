@@ -333,6 +333,7 @@ table.hold td.num { white-space: nowrap; }
 /* connected accounts */
 .acc-body { flex: 1; overflow-y: auto; padding: var(--sp-200); display: grid; gap: var(--sp-100); align-content: start; }
 .acc-item, .acc-setup, .acc-demo { background: var(--s2); border: 1px solid var(--line); border-radius: var(--r-xl); padding: var(--sp-200); }
+.acc-item.acc-focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .acc-head { display: flex; align-items: center; gap: var(--sp-100); }
 .acc-name { display: flex; align-items: center; gap: var(--sp-75); font: 600 16px/24px var(--font); }
 .acc-err { margin-top: var(--sp-100); color: var(--bad); font: 400 14px/20px var(--font); }

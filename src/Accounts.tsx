@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CreditCard, Bank as Landmark, LinkSimple as Link2, Plugs as Plug, ArrowsClockwise as RefreshCw, Trash as Trash2, UploadSimple, UsersThree, X } from '@phosphor-icons/react'
 import { ago, type BankItem } from './lib/bank'
 import { commonPeople, parseSplitwiseCsv, recordsFromCsv, swStats, type SwCsv, type SwCsvFile } from './lib/splitwise'
@@ -15,6 +15,15 @@ export default function Accounts({ open, onClose, bank, fmt, txns, swCsv, onSwCs
   const [pending, setPending] = useState<{ files: SwCsvFile[]; names: string[]; me: string } | null>(null)
   const [swMsg, setSwMsg] = useState<{ text: string; bad?: boolean } | null>(null)
   const csvRef = useRef<HTMLInputElement>(null)
+  // from a "sign in again" email: bring that bank's Reconnect button into view and focus it, once
+  useEffect(() => {
+    if (!open || !bank.signinId) return
+    const t = setTimeout(() => {
+      const el = document.querySelector<HTMLButtonElement>(`[data-reconnect="${CSS.escape(bank.signinId!)}"]`)
+      el?.scrollIntoView({ block: 'center' }); el?.focus({ preventScroll: true })
+    }, 50)
+    return () => clearTimeout(t)
+  }, [open, bank.signinId])
   if (!open) return null
   const { status, items, syncing, error } = bank
   const configured = !!status?.configured
@@ -60,7 +69,7 @@ export default function Accounts({ open, onClose, bank, fmt, txns, swCsv, onSwCs
           {items.map(it => {
             const st = STATUS[it.status]
             return (
-              <div className="acc-item" key={it.id}>
+              <div className={`acc-item${it.id === bank.signinId ? ' acc-focus' : ''}`} key={it.id}>
                 <div className="acc-head">
                   <div className="grow">
                     <div className="acc-name">{it.institution.name}{it.provider === 'demo' && <span className="tag mini">demo</span>}</div>
@@ -86,8 +95,11 @@ export default function Accounts({ open, onClose, bank, fmt, txns, swCsv, onSwCs
                   {bank.checking && ' · asking the bank for anything newer…'}
                 </div>
                 {it.refreshNote && !(it.error && friendlyError(it.refreshNote) === friendlyError(it.error)) && <div className="acc-note">{friendlyError(it.refreshNote)}</div>}
+                {it.id === bank.signinId && <div className="acc-note" role="status">{it.status === 'login_required'
+                  ? `Tap Reconnect, then sign in to ${it.institution.name} and enter the code it sends you.`
+                  : `${it.institution.name} is connected again. Nothing to do.`}</div>}
                 <div className="acc-actions">
-                  {it.provider !== 'demo' && <button className={`btn${it.status === 'login_required' ? ' primary' : ''}`} onClick={() => bank.openLink(it.id)} title="Sign in again on the bank's own page to refresh the connection. Use this if a card keeps asking you to sign in daily."><Link2 size={13} /> Reconnect</button>}
+                  {it.provider !== 'demo' && <button data-reconnect={it.id} className={`btn${it.status === 'login_required' ? ' primary' : ''}`} onClick={() => bank.openLink(it.id)} title="Sign in again on the bank's own page to refresh the connection. Use this if a card keeps asking you to sign in daily."><Link2 size={13} /> Reconnect</button>}
                   <button className="btn" onClick={() => bank.syncOne(it.id)} disabled={syncing}><RefreshCw size={13} /> Sync</button>
                   <button className="btn" onClick={() => { if (confirm(`Disconnect ${it.institution.name}? Its ${it.count} transactions will be removed from SpendLens.`)) bank.disconnect(it.id) }}><Trash2 size={13} /> Disconnect</button>
                 </div>

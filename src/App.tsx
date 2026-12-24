@@ -94,6 +94,8 @@ export default function App() {
     return { ...s, currency: first && cur ? cur : s.currency, home: first && cur ? cur : s.home, txns: reconcileSplitwise(mergeBank(s.txns, server, items, s.rules), swSource(sw, s.swCsv), s.rules).txns }
   }))
 
+  // arriving from a "sign in again" email: open Accounts with that bank's Reconnect ready
+  useEffect(() => { if (bank.signinId) setAccounts(true) }, [bank.signinId])
   const say = (m: string) => { setToast(m); setTimeout(() => setToast(''), 4000) }
   /** Importing (or removing) a Splitwise CSV re-derives the Splitwise rows straight away. */
   const setSwCsv = useCallback((c: SwCsv | null) => setState(s => {
@@ -315,7 +317,7 @@ export default function App() {
         <main id="main">{view === 'admin' ? <Admin /> : view === 'trading' ? <Trading base={home} /> : view === 'couch' ? <Couch /> : view === 'trips' ? <Trips apiKey={apiKey} onOpenChat={() => setChat(true)} /> : <Markets />}</main>
         <Footer />
         {toast && <div className="toast">{toast}</div>}
-        <Accounts open={accounts} onClose={() => setAccounts(false)} bank={bank} fmt={$.full} txns={txns} swCsv={state.swCsv ?? null} onSwCsv={setSwCsv} />
+        <Accounts open={accounts} onClose={() => { setAccounts(false); bank.clearSignin() }} bank={bank} fmt={$.full} txns={txns} swCsv={state.swCsv ?? null} onSwCsv={setSwCsv} />
         <Assistant open={chat} onClose={() => setChat(false)} txns={fxRes.txns} data={{ txns, rules, customCategories }} onData={d => setState(s => ({ ...s, txns: d.txns, rules: d.rules, customCategories: d.customCategories }))} currency={currency} apiKey={apiKey} setApiKey={k => setState(s => ({ ...s, apiKey: k }))} />
       {billFor && <Bills key={billFor.id} txn={billFor} bill={bills[billFor.id]} apiKey={apiKey} currency={currency} onSave={b => saveBill(billFor.id, b)} onClose={() => setBillFor(null)} />}
       </div>
@@ -332,7 +334,7 @@ export default function App() {
         </main>
         <Footer />
         {toast && <div className="toast">{toast}</div>}
-        <Accounts open={accounts} onClose={() => setAccounts(false)} bank={bank} fmt={$.full} txns={txns} swCsv={state.swCsv ?? null} onSwCsv={setSwCsv} />
+        <Accounts open={accounts} onClose={() => { setAccounts(false); bank.clearSignin() }} bank={bank} fmt={$.full} txns={txns} swCsv={state.swCsv ?? null} onSwCsv={setSwCsv} />
         <Assistant open={chat} onClose={() => setChat(false)} txns={fxRes.txns} data={{ txns, rules, customCategories }} onData={d => setState(s => ({ ...s, txns: d.txns, rules: d.rules, customCategories: d.customCategories }))} currency={currency} apiKey={apiKey} setApiKey={k => setState(s => ({ ...s, apiKey: k }))} />
       {billFor && <Bills key={billFor.id} txn={billFor} bill={bills[billFor.id]} apiKey={apiKey} currency={currency} onSave={b => saveBill(billFor.id, b)} onClose={() => setBillFor(null)} />}
       </div>
@@ -344,7 +346,7 @@ export default function App() {
       <div className="wrap">
         <Header currency={wanted} setCurrency={setCurrency} tabs={tabs} landing />
         <Landing onFiles={ingest} fileRef={fileRef} onSample={loadSample} loading={loading} onConnect={() => setAccounts(true)} canConnect={bank.available} />
-        <Accounts open={accounts} onClose={() => setAccounts(false)} bank={bank} fmt={$.full} txns={txns} swCsv={state.swCsv ?? null} onSwCsv={setSwCsv} />
+        <Accounts open={accounts} onClose={() => { setAccounts(false); bank.clearSignin() }} bank={bank} fmt={$.full} txns={txns} swCsv={state.swCsv ?? null} onSwCsv={setSwCsv} />
         {toast && <div className="toast">{toast}</div>}
       </div>
     )
@@ -842,7 +844,7 @@ export default function App() {
       </div></main>
       <Footer />
       {toast && <div className="toast">{toast}</div>}
-      <Accounts open={accounts} onClose={() => setAccounts(false)} bank={bank} fmt={$.full} txns={txns} swCsv={state.swCsv ?? null} onSwCsv={setSwCsv} />
+      <Accounts open={accounts} onClose={() => { setAccounts(false); bank.clearSignin() }} bank={bank} fmt={$.full} txns={txns} swCsv={state.swCsv ?? null} onSwCsv={setSwCsv} />
       <Assistant open={chat} onClose={() => setChat(false)} txns={fxRes.txns} data={{ txns, rules, customCategories }} onData={d => setState(s => ({ ...s, txns: d.txns, rules: d.rules, customCategories: d.customCategories }))} currency={currency} apiKey={apiKey} setApiKey={k => setState(s => ({ ...s, apiKey: k }))} />
       {billFor && <Bills key={billFor.id} txn={billFor} bill={bills[billFor.id]} apiKey={apiKey} currency={currency} onSave={b => saveBill(billFor.id, b)} onClose={() => setBillFor(null)} />}
     </div>

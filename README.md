@@ -146,6 +146,15 @@ Anyone who can open the page can read the Gemini key placed in `VITE_GEMINI_API_
 
 `npm run sync:install` schedules a daily sync (macOS). `npm run sync` runs it now; `npm run sync:status` shows recent runs.
 
+**Amex by itself (optional).** Amex asks for a new one-time code about once a day. With `AMEX_AUTO_SIGNIN=true`, the daily job opens Plaid's
+reconnect window in its own Chrome profile, picks "Email me", reads the code and enters it. No bank password is stored: Plaid already holds the login.
+
+1. `npm i -g chrome-devtools-axi`, and optionally pin its driver: `npm i --prefix ~/.spendlens-browser/mcp chrome-devtools-mcp@<version>`.
+2. In Gmail, add a filter that forwards only Amex's code emails to the mailbox in `SMTP_USER`.
+3. Test it once with `node server/job.ts --signin`.
+
+It tries once a day at most and stops at any screen it does not know. If it fails, you get the usual "sign in again" email with the reason.
+
 ## AI chat (optional)
 
 Uses the Gemini API directly from the browser. Put a key in `.env.local` as `VITE_GEMINI_API_KEY=...` or paste it in the chat panel. **Don't deploy a build that contains your key**: `VITE_` variables are bundled into the client. For a public deployment, proxy the call through a server.

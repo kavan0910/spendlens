@@ -6,7 +6,9 @@ import { checkAccess, SECURITY_HEADERS } from './access.ts'
 import { buildBankDeps, buildCouch, buildLock, buildMarkets, buildTrading } from './index.ts'
 import { createBankApi } from './api.ts'
 import { createMailer } from './markets/mailer.ts'
-import { AMEX } from './auto-signin.ts'
+import { AMEX, autoSignin } from './auto-signin.ts'
+import { createReconnector } from './reconnect.ts'
+import { acquireLock, releaseLock } from './schedule.ts'
 import { createSigninWatch } from './signin-watch.ts'
 
 /** Serves the built app (dist/) and the bank API from one process. Binds to localhost only. */
@@ -14,7 +16,18 @@ const env = loadEnv()
 const root = process.cwd()
 const dist = join(root, 'dist')
 const bankDeps = buildBankDeps(env, root)
-const api = createBankApi(bankDeps)
+const syncLock = join(root, 'server', 'data', 'sync.lock')
+// tapping Reconnect on Amex in the app signs in here, on the Mac
+const reconnect = createReconnector({
+  itemId: () => env.AMEX_AUTO_SIGNIN === 'true' && bankDeps.plaid ? Object.values(bankDeps.store.data.items).find(i => i.provider === 'plaid' && AMEX.test(i.institution.name))?.id ?? null : null,
+  signin: async () => {
+    const r = await autoSignin({ store: bankDeps.store, plaid: bankDeps.plaid, env, file: join(root, 'server', 'data', 'auto-signin.json'), manual: true })
+    console.log(`Amex reconnect from the app: ${r.state}${r.state === 'failed' ? ` (${r.why})` : ''}`)
+    return r
+  },
+  acquire: () => acquireLock(syncLock), release: () => releaseLock(syncLock),
+})
+const api = createBankApi({ ...bankDeps, reconnect })
 const markets = buildMarkets(env, root)
 const trading = buildTrading(env, root)
 const couch = buildCouch(env, root)

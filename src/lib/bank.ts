@@ -16,7 +16,9 @@ export interface BankItem {
   refreshedAt?: number | null; refreshNote?: string | null
   newest?: string | null; pendingCount?: number
 }
-export interface BankStatus { configured: boolean; env: string | null; demo: string[]; items: BankItem[]; splitwise?: SwStatus }
+/** The connection the Mac can sign in to by itself, and how that is going. */
+export interface AutoReconnect { itemId: string; state: 'idle' | 'running' | 'signed-in' | 'not-needed' | 'failed'; why: string | null }
+export interface BankStatus { autoReconnect?: AutoReconnect | null; configured: boolean; env: string | null; demo: string[]; items: BankItem[]; splitwise?: SwStatus }
 export interface ServerTxn {
   id: string; itemId: string; accountId: string; date: string; description: string; amount: number
   currency: string | null; pending: boolean; merchant: string | null; pfc: { primary: string; detailed: string } | null
@@ -40,6 +42,8 @@ export const bank = {
   transactions: () => call<{ items: BankItem[]; txns: ServerTxn[]; splitwise?: SwPayload }>('GET', '/transactions'),
   /** refresh: also ask the banks to fetch from the bank right now (manual Sync only: Plaid bills it per call). */
   sync: (itemId?: string, refresh = false) => call<{ items: BankItem[]; refreshing?: boolean }>('POST', '/sync', { ...(itemId ? { itemId } : {}), ...(refresh ? { refresh: true } : {}) }),
+  reconnect: (itemId: string) => call<{ autoReconnect: AutoReconnect }>('POST', '/reconnect', { itemId }),
+  reconnectState: () => call<{ autoReconnect: AutoReconnect | null }>('GET', '/reconnect'),
   linkToken: (itemId?: string, investments?: boolean) => call<{ link_token: string }>('POST', '/link-token', itemId ? { itemId, ...(investments ? { investments: true } : {}) } : {}),
   exchange: (public_token: string, institution?: { name?: string; institution_id?: string }) => call<{ item: BankItem }>('POST', '/exchange', { public_token, institution }),
   demo: (key: string) => call<{ item: BankItem }>('POST', '/demo', { key }),

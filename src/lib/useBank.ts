@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { bank, invest, LINK_TOKEN_KEY, loadPlaidLink, type BankItem, type BankStatus, type ServerTxn } from './bank'
+import { bank, invest, LINK_TOKEN_KEY, loadPlaidLink, type AutoReconnect, type BankItem, type BankStatus, type ServerTxn } from './bank'
 import type { SwPayload } from './splitwise'
 
 const POLL_MS = 5 * 60 * 1000
@@ -115,6 +115,33 @@ export function useBank(onData: (txns: ServerTxn[], items: BankItem[], splitwise
     return () => removeEventListener('hashchange', take)
   }, [items])
 
+  // Amex: the Mac can sign in by itself. Tapping Reconnect starts it there; this follows along until it is done.
+  const [auto, setAuto] = useState<AutoReconnect | null>(null)
+  useEffect(() => { if (status) setAuto(a => a?.state === 'running' ? a : status.autoReconnect ?? null) }, [status])
+  const autoRunning = auto?.state === 'running'
+  useEffect(() => {
+    if (!autoRunning) return
+    const t = setInterval(async () => {
+      try {
+        const { autoReconnect: a } = await bank.reconnectState()
+        if (a?.state === 'running') return
+        clearInterval(t)
+        setAuto(a)
+        if (a?.state === 'signed-in' || a?.state === 'not-needed') {
+          await bank.sync(a.itemId)
+          await refresh(false)
+        }
+      } catch { /* phone offline for a moment: ask again */ }
+    }, 2500)
+    return () => clearInterval(t)
+  }, [autoRunning, refresh])
+  const reconnect = useCallback(async (itemId: string) => {
+    if (auto?.itemId !== itemId) return openLink(itemId)
+    setSigninId(itemId)                      // shows the Accounts panel, where the progress is
+    setError('')
+    try { setAuto((await bank.reconnect(itemId)).autoReconnect) } catch (e) { setError((e as Error).message) }
+  }, [auto?.itemId, openLink])
+
   const run = useCallback(async (fn: () => Promise<unknown>) => {
     setError(''); setSyncing(true)
     try { await fn(); busy.current = false; await refresh(false) } catch (e) { setError((e as Error).message); setSyncing(false) }
@@ -124,7 +151,7 @@ export function useBank(onData: (txns: ServerTxn[], items: BankItem[], splitwise
     available: status !== null, status, items: status?.items ?? [], syncing, error, linkVersion, clearError: () => setError(''),
     checking,
     refresh: () => refresh(true, true),
-    openLink,
+    openLink, reconnect, auto,
     signinId, clearSignin: () => setSigninId(null),
     addDemo: (key: string) => run(() => bank.demo(key)),
     syncOne: (id: string) => refresh(true, true, id),

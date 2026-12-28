@@ -343,6 +343,7 @@ table.hold td.num { white-space: nowrap; }
 .acc-actions { display: flex; flex-wrap: wrap; gap: var(--sp-75); margin-top: var(--sp-100); }
 .acc-note { padding: var(--sp-100) var(--sp-200); border: 1px solid var(--line-hover); border-radius: var(--r-xl); background: var(--s2); color: var(--muted); font: 400 14px/20px var(--font); }
 .acc-note.bad { border-color: var(--bad); color: var(--bad); cursor: pointer; }
+.acc-note.bad[role="status"] { cursor: default; }
 .connect { justify-content: center; padding: var(--sp-100); }
 .acc-setup h3 { margin-bottom: var(--sp-75); font: 600 20px/28px var(--font); }
 .acc-setup p { margin-bottom: var(--sp-100); color: var(--muted); font: 400 14px/20px var(--font); }

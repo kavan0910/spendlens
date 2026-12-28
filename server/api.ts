@@ -6,11 +6,12 @@ import { createSyncer } from './sync.ts'
 import { createSplitwise, SplitwiseError, type SplitwiseClient } from './splitwise.ts'
 import { createMarket } from './market.ts'
 import { combine, sanitizeSettings } from './settings.ts'
+import type { Reconnector } from './reconnect.ts'
 import type { BankTxn, Item, SplitwiseData, Store } from './store.ts'
 
 const BILL_MAX_B64 = Math.ceil(8 * 1024 * 1024 / 3) * 4
 
-export interface BankApiDeps { store: Store; plaid: PlaidProvider | null; demo: Provider; now?: () => number; market?: ReturnType<typeof createMarket>; splitwise?: SplitwiseClient }
+export interface BankApiDeps { store: Store; plaid: PlaidProvider | null; demo: Provider; now?: () => number; market?: ReturnType<typeof createMarket>; splitwise?: SplitwiseClient; reconnect?: Reconnector }
 
 export const summary = (i: Item) => ({
   id: i.id, provider: i.provider, institution: i.institution, accounts: i.accounts,
@@ -25,7 +26,7 @@ export const swSummary = (s: SplitwiseData | undefined) => s
   ? { connected: true, name: s.name, currency: s.currency, lastSync: s.lastSync, status: s.status, error: s.error, count: Object.keys(s.records).length }
   : { connected: false as const }
 
-export function createBankApi({ store, plaid, demo, now = Date.now, market = createMarket(), splitwise = createSplitwise() }: BankApiDeps) {
+export function createBankApi({ store, plaid, demo, now = Date.now, market = createMarket(), splitwise = createSplitwise(), reconnect }: BankApiDeps) {
   const { providerOf, syncOne, syncInvest, syncSplitwise, refreshOne } = createSyncer({ store, plaid, demo, now, splitwise })
   const investPayload = () => ({
     historyAvailable: market.hasHistory,
@@ -43,7 +44,13 @@ export function createBankApi({ store, plaid, demo, now = Date.now, market = cre
   async function route(method: string, path: string, body: any, query: URLSearchParams): Promise<Out> {
     const items = Object.values(store.data.items)
     if (method === 'GET' && path === '/status') {
-      return ok({ configured: !!plaid, env: plaid?.env ?? null, demo: Object.keys(DEMO_INSTITUTIONS), items: items.map(summary), splitwise: swSummary(store.data.splitwise) })
+      return ok({ configured: !!plaid, env: plaid?.env ?? null, demo: Object.keys(DEMO_INSTITUTIONS), items: items.map(summary), splitwise: swSummary(store.data.splitwise), autoReconnect: reconnect?.state() ?? null })
+    }
+    // sign in on the Mac itself (see auto-signin.ts); the app polls the GET until it is done
+    if (method === 'GET' && path === '/reconnect') return ok({ autoReconnect: reconnect?.state() ?? null })
+    if (method === 'POST' && path === '/reconnect') {
+      const s = reconnect?.start(String(body?.itemId ?? ''))
+      return s ? ok({ autoReconnect: s }) : fail(404, 'This connection cannot sign in by itself')
     }
     if (method === 'POST' && path === '/link-token') {
       if (!plaid) return fail(503, 'not_configured')

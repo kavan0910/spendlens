@@ -153,7 +153,8 @@ reconnect window in its own Chrome profile, picks "Email me", reads the code and
 2. In Gmail, add a filter that forwards only Amex's code emails to the mailbox in `SMTP_USER`.
 3. Test it once with `node server/job.ts --signin`.
 
-It tries once a day at most and stops at any screen it does not know. If it fails, you get the usual "sign in again" email with the reason.
+Tapping **Reconnect** on Amex in the app, from any device, runs the same sign-in on the Mac (three times a day at most).
+The daily job tries once a day at most. Both stop at any screen they do not know. If the daily job fails, you get the usual "sign in again" email with the reason.
 
 ## AI chat (optional)
 

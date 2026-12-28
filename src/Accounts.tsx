@@ -68,6 +68,8 @@ export default function Accounts({ open, onClose, bank, fmt, txns, swCsv, onSwCs
 
           {items.map(it => {
             const st = STATUS[it.status]
+            const auto = bank.auto?.itemId === it.id ? bank.auto : null
+            const working = auto?.state === 'running'
             return (
               <div className={`acc-item${it.id === bank.signinId ? ' acc-focus' : ''}`} key={it.id}>
                 <div className="acc-head">
@@ -95,11 +97,17 @@ export default function Accounts({ open, onClose, bank, fmt, txns, swCsv, onSwCs
                   {bank.checking && ' · asking the bank for anything newer…'}
                 </div>
                 {it.refreshNote && !(it.error && friendlyError(it.refreshNote) === friendlyError(it.error)) && <div className="acc-note">{friendlyError(it.refreshNote)}</div>}
-                {it.id === bank.signinId && <div className="acc-note" role="status">{it.status === 'login_required'
-                  ? `Tap Reconnect, then sign in to ${it.institution.name} and enter the code it sends you.`
+                {it.id === bank.signinId && (!auto || auto.state === 'idle') && <div className="acc-note" role="status">{it.status === 'login_required'
+                  ? auto ? 'Tap Reconnect and your Mac signs in for you.' : `Tap Reconnect, then sign in to ${it.institution.name} and enter the code it sends you.`
                   : `${it.institution.name} is connected again. Nothing to do.`}</div>}
+                {auto && auto.state !== 'idle' && <div className={`acc-note${auto.state === 'failed' ? ' bad' : ''}`} role="status" style={{ marginTop: 10 }}>{
+                  working ? 'Your Mac is signing in to Amex. This takes about a minute, and you can close this panel.'
+                    : auto.state === 'signed-in' ? 'Signed in. New transactions can take a few minutes to appear.'
+                    : auto.state === 'not-needed' ? 'Amex is already connected, so no sign-in was needed.'
+                    : `${auto.why ?? 'The automatic sign-in did not work.'} You can sign in yourself instead.`}</div>}
                 <div className="acc-actions">
-                  {it.provider !== 'demo' && <button data-reconnect={it.id} className={`btn${it.status === 'login_required' ? ' primary' : ''}`} onClick={() => bank.openLink(it.id)} title="Sign in again on the bank's own page to refresh the connection. Use this if a card keeps asking you to sign in daily."><Link2 size={13} /> Reconnect</button>}
+                  {it.provider !== 'demo' && <button data-reconnect={it.id} className={`btn${it.status === 'login_required' ? ' primary' : ''}`} onClick={() => bank.reconnect(it.id)} disabled={working} title={auto ? 'Your Mac signs in to Amex and enters the emailed code.' : "Sign in again on the bank's own page to refresh the connection. Use this if a card keeps asking you to sign in daily."}><Link2 size={13} /> {working ? 'Signing in…' : 'Reconnect'}</button>}
+                  {auto?.state === 'failed' && <button className="btn" onClick={() => bank.openLink(it.id)}>Sign in myself</button>}
                   <button className="btn" onClick={() => bank.syncOne(it.id)} disabled={syncing}><RefreshCw size={13} /> Sync</button>
                   <button className="btn" onClick={() => { if (confirm(`Disconnect ${it.institution.name}? Its ${it.count} transactions will be removed from SpendLens.`)) bank.disconnect(it.id) }}><Trash2 size={13} /> Disconnect</button>
                 </div>

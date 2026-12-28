@@ -172,6 +172,8 @@ export interface AutoSigninDeps {
   /** Remembers the last day it tried. */
   file: string
   force?: boolean
+  /** Someone tapped Reconnect: the once-a-day limit does not apply, and the tap does not use it up. */
+  manual?: boolean
   now?: () => number
   signIn?: (token: string, env: Record<string, string>) => Promise<void>
   settleMs?: number
@@ -179,7 +181,7 @@ export interface AutoSigninDeps {
 export type AutoSigninResult = { state: 'off' | 'not-needed' | 'already-tried' | 'signed-in' } | { state: 'failed'; bank: string; itemId: string; why: string }
 
 /** Signs in to Amex if, and only if, it is switched on, Plaid says a new sign-in is needed, and it has not tried today. */
-export async function autoSignin({ store, plaid, env, file, force, now = Date.now, signIn: run = signIn, settleMs = 5000 }: AutoSigninDeps): Promise<AutoSigninResult> {
+export async function autoSignin({ store, plaid, env, file, force, manual, now = Date.now, signIn: run = signIn, settleMs = 5000 }: AutoSigninDeps): Promise<AutoSigninResult> {
   const item = Object.values(store.data.items).find(i => i.provider === 'plaid' && i.accessToken && AMEX.test(i.institution.name))
   if (env.AMEX_AUTO_SIGNIN !== 'true' || !plaid || !item) return { state: 'off' }
   const failed = (why: string): AutoSigninResult => ({ state: 'failed', bank: item.institution.name, itemId: item.id, why })
@@ -188,8 +190,8 @@ export async function autoSignin({ store, plaid, env, file, force, now = Date.no
     const today = new Date(now()).toLocaleDateString('en-CA')
     let tried = ''
     try { tried = JSON.parse(readFileSync(file, 'utf8')).day } catch { /* never tried */ }
-    if (!force && tried === today) return { state: 'already-tried' }
-    if (!force) writeFileSync(file, JSON.stringify({ day: today }))      // before trying, so a crash cannot cause repeated attempts
+    if (!force && !manual && tried === today) return { state: 'already-tried' }
+    if (!force && !manual) writeFileSync(file, JSON.stringify({ day: today }))      // before trying, so a crash cannot cause repeated attempts
     if (!env.SMTP_HOST || !env.SMTP_USER || !env.SMTP_PASS) return failed('The mailbox for the codes is not set up (SMTP_HOST, SMTP_USER, SMTP_PASS).')
     await run(await plaid.linkToken(item.accessToken), env)
     let code = await plaid.itemError(item)

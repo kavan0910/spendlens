@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { autoSignin, codeFrom, nextStep } from '../auto-signin.ts'
 import type { PlaidProvider } from '../plaid.ts'
+import { AUTO_GRACE, createSigninWatch } from '../signin-watch.ts'
 import { createStore, type Item } from '../store.ts'
 
 describe('reading the sign-in window', () => {
@@ -41,8 +42,8 @@ describe('once a day', () => {
     const s = { code, runs: 0, t: Date.parse('2026-06-15T12:00:00') }
     const plaid = { itemError: async () => s.code, linkToken: async () => 'link' } as unknown as PlaidProvider
     const file = join(mkdtempSync(join(tmpdir(), 'sl-')), 'a.json')
-    const go = (force = false) => autoSignin({ store, plaid, file, force, now: () => s.t, env: { AMEX_AUTO_SIGNIN: 'true', SMTP_HOST: 'h', SMTP_USER: 'u', SMTP_PASS: 'p', ...env }, signIn: async () => { s.runs++; expect(existsSync(file)).toBe(true); await signIn() } })
-    return { s, go }
+    const go = (force = false) => autoSignin({ store, plaid, file, force, settleMs: 0, now: () => s.t, env: { AMEX_AUTO_SIGNIN: 'true', SMTP_HOST: 'h', SMTP_USER: 'u', SMTP_PASS: 'p', ...env }, signIn: async () => { s.runs++; expect(existsSync(file)).toBe(true); await signIn() } })
+    return { s, go, store, plaid }
   }
   it('does nothing when off or when the connection is healthy', async () => {
     const off = setup('ITEM_LOGIN_REQUIRED', undefined, { AMEX_AUTO_SIGNIN: '' })
@@ -55,6 +56,18 @@ describe('once a day', () => {
     const x = setup('ITEM_LOGIN_REQUIRED', async () => { x.s.code = null })
     expect((await x.go()).state).toBe('signed-in')
     expect((await setup('ITEM_LOGIN_REQUIRED').go()).state).toBe('failed')
+  })
+  it('starts the logout clock again, so a daily logout that is fixed daily never sends an email', async () => {
+    const x = setup('ITEM_LOGIN_REQUIRED', async () => { x.s.code = null })
+    const sent: string[] = []
+    const w = createSigninWatch({ store: x.store, plaid: x.plaid, auto: () => true, now: () => x.s.t, send: async s => { sent.push(s); return true } })
+    await w.check()
+    x.s.t += 20 * 3600e3; expect((await x.go()).state).toBe('signed-in')
+    x.s.code = 'ITEM_LOGIN_REQUIRED'; await w.check()          // logged out again before any check saw it healthy
+    x.s.t += 20 * 3600e3; await w.check()
+    expect(sent).toHaveLength(0)
+    x.s.t += AUTO_GRACE; await w.check()
+    expect(sent).toHaveLength(1)
   })
   it('tries once a day even after a failure, then again the next day', async () => {
     const x = setup('ITEM_LOGIN_REQUIRED', async () => { throw new Error('No code.') })

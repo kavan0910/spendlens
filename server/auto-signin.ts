@@ -174,11 +174,12 @@ export interface AutoSigninDeps {
   force?: boolean
   now?: () => number
   signIn?: (token: string, env: Record<string, string>) => Promise<void>
+  settleMs?: number
 }
 export type AutoSigninResult = { state: 'off' | 'not-needed' | 'already-tried' | 'signed-in' } | { state: 'failed'; bank: string; itemId: string; why: string }
 
 /** Signs in to Amex if, and only if, it is switched on, Plaid says a new sign-in is needed, and it has not tried today. */
-export async function autoSignin({ store, plaid, env, file, force, now = Date.now, signIn: run = signIn }: AutoSigninDeps): Promise<AutoSigninResult> {
+export async function autoSignin({ store, plaid, env, file, force, now = Date.now, signIn: run = signIn, settleMs = 5000 }: AutoSigninDeps): Promise<AutoSigninResult> {
   const item = Object.values(store.data.items).find(i => i.provider === 'plaid' && i.accessToken && AMEX.test(i.institution.name))
   if (env.AMEX_AUTO_SIGNIN !== 'true' || !plaid || !item) return { state: 'off' }
   const failed = (why: string): AutoSigninResult => ({ state: 'failed', bank: item.institution.name, itemId: item.id, why })
@@ -191,8 +192,12 @@ export async function autoSignin({ store, plaid, env, file, force, now = Date.no
     if (!force) writeFileSync(file, JSON.stringify({ day: today }))      // before trying, so a crash cannot cause repeated attempts
     if (!env.SMTP_HOST || !env.SMTP_USER || !env.SMTP_PASS) return failed('The mailbox for the codes is not set up (SMTP_HOST, SMTP_USER, SMTP_PASS).')
     await run(await plaid.linkToken(item.accessToken), env)
-    const code = await plaid.itemError(item)
-    return code ? failed(`Plaid still reports ${code}.`) : { state: 'signed-in' }
+    let code = await plaid.itemError(item)
+    for (let i = 0; code && i < 6; i++) { await sleep(settleMs); code = await plaid.itemError(item) }   // Plaid's status can lag a little
+    if (code) return failed(`Plaid still reports ${code}.`)
+    const fresh = store.data.items[item.id]      // minutes have passed: change the newest copy
+    if (fresh) { delete fresh.signinNeededAt; delete fresh.signinAlertAt; store.save() }   // the next logout is a new one
+    return { state: 'signed-in' }
   } catch (e) {
     return failed((e as Error).message)
   }

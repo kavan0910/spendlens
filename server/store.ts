@@ -41,6 +41,7 @@ export interface Item {
   refreshedAt?: number                       // last time we asked Plaid to fetch from the bank right now (/transactions/refresh)
   refreshNote?: string | null                // why that isn't available, when it isn't
   signinAlertAt?: number                     // last "sign in again" email for this connection; cleared once it works again
+  signinNeededAt?: number                  // when the sign-in watch first saw this logout
 }
 /** One Splitwise expense reduced to what SpendLens needs: what the account owner paid and what they owe. */
 export interface SwRecord {

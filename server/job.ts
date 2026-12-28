@@ -2,13 +2,17 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { autoSignin } from './auto-signin.ts'
 import { loadEnv } from './env.ts'
 import { buildBankDeps } from './index.ts'
+import { createMailer } from './markets/mailer.ts'
 import { acquireLock, appendLog, buildPlist, LABEL, parseTime, plistPath, readLog, releaseLock } from './schedule.ts'
+import { signinEmail } from './signin-watch.ts'
 import { formatReport, runSyncJob } from './sync.ts'
 
 /**
  *  node server/job.ts                       sync every connected account now (what the daily schedule runs)
+ *  node server/job.ts --signin              the same, but sign in to Amex again first even if it is not needed (a test)
  *  node server/job.ts --install [--time HH:MM] [--dry-run]   schedule it daily (macOS launchd), default 06:30
  *  node server/job.ts --uninstall           remove the schedule
  *  node server/job.ts --status              is it scheduled, and what did the last runs do
@@ -34,7 +38,21 @@ async function run() {
   const lock = join(dataDir, 'sync.lock')
   if (!acquireLock(lock)) { console.log('Another sync is already running. Skipping.'); return 0 }
   try {
-    const report = await runSyncJob(buildBankDeps(loadEnv(root), root))
+    const env = loadEnv(root)
+    const deps = buildBankDeps(env, root)
+    const signin = await autoSignin({ store: deps.store, plaid: deps.plaid, env, file: join(dataDir, 'auto-signin.json'), force: flag('--signin') })
+    if (signin.state !== 'off') console.log(`Amex sign-in: ${signin.state}${signin.state === 'failed' ? ` (${signin.why})` : ''}`)
+    if (signin.state === 'failed') {
+      const to = (env.SIGNIN_EMAIL_TO || '').split(/[,;]/).map(x => x.trim()).filter(Boolean)
+      const { subject, text } = signinEmail(signin.bank, signin.itemId, env.SPENDLENS_URL || undefined, false, signin.why)
+      if (to.length) await createMailer(env).sendNotice(subject, text, to)
+    }
+    let report = await runSyncJob(deps)
+    if (signin.state === 'signed-in') {        // Plaid fetches the newest rows in the background after a sign-in
+      appendLog(logFile, report); console.log(formatReport(report))
+      await new Promise(r => setTimeout(r, 60e3))
+      report = await runSyncJob(deps)
+    }
     appendLog(logFile, report)
     console.log(formatReport(report))
     if (!report.ok) notify(report.needsAttention.join(' · '))

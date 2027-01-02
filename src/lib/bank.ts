@@ -1,5 +1,5 @@
 import type { EmailModel } from './splitEmail'
-import { REMITTANCE, categorize, kindOf, merchantOf } from './categorize'
+import { REMITTANCE, categorize, kindOf, merchantOf, ruleFor } from './categorize'
 import { dedupe } from './dedupe'
 import type { InvestPayload, QuotesPayload } from './invest'
 import type { Headline } from './sentiment'
@@ -93,7 +93,7 @@ export function plaidCategory(pfc: { primary: string; detailed: string } | null)
  */
 export function categoryFor(description: string, amount: number, pfc: ServerTxn['pfc'], rules: Record<string, string>, opts: { credit?: boolean } = {}): string {
   const rule = rules[merchantOf(description)]
-  if (rule) return rule
+  if (rule) return ruleFor(rule, amount)
   let guess = plaidCategory(pfc)
   // EQ Bank names every card purchase "Merchant Transaction", and Plaid often files those under transfers: they are spending
   if (guess === 'Transfers' && amount < 0 && /^merchant transaction\b/i.test(description)) guess = null

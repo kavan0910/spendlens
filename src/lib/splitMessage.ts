@@ -1,4 +1,4 @@
-import { expensesOf, homeShares, itemBill, nativeShares, paymentHome, paymentsOf, cents, type PersonBalance, type SplitProfile, type SplitExpense, type Splits, type SplitTrip } from './split.ts'
+import { coveredBy, coveredHome, expensesOf, homeShares, itemBill, nativeShares, paymentHome, paymentsOf, cents, type PersonBalance, type SplitProfile, type SplitExpense, type Splits, type SplitTrip } from './split.ts'
 import type { EmailModel } from './splitEmail.ts'
 
 /* The message a friend gets: what they had, what it cost, and how to pay you back. Plain text, for email, Messages or copying. */
@@ -7,7 +7,7 @@ import type { EmailModel } from './splitEmail.ts'
 export const plain = (n: number, c: string) => new Intl.NumberFormat('en-US', { style: 'currency', currency: c }).format(n / 100).replace(/^(-?)\$/, '$1US$')
 const day = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 
-/** What you paid for this friend, oldest first. Records of what others paid, or what was only yours, are never part of a request. */
+/** What you paid for this friend, oldest first. What others paid, or what was only yours, are never part of it. */
 export const billedTo = (splits: Splits, tripId: string, id: string): SplitExpense[] => expensesOf(splits, tripId).reverse().filter(e => !e.paidBy && !!nativeShares(e)?.[id])
 
 /** Everything behind one friend's balance, line by line. */
@@ -25,6 +25,10 @@ export function breakdown(splits: Splits, trip: SplitTrip, b: PersonBalance): st
       out.push(`  ${l.name}${l.sharedBy > 1 ? ` (your part, shared by ${l.sharedBy})` : ''}: ${plain(l.before, e.currency)} before tax, ${plain(l.tax, e.currency)} tax, ${plain(l.before + l.tax, e.currency)} after tax${extra}`)
     }
     out.push(`  Your total: ${plain(n, e.currency)}${inHome}`)
+  }
+  for (const e of coveredBy(splits, trip.id, id)) {
+    const h = coveredHome(e, trip)
+    if (h !== null) out.push(`${day(e.date)}, you paid for me, ${e.description}: ${plain(cents(e.forMe!), e.currency)}${e.currency === trip.home ? '' : ` = ${plain(h, trip.home)}`}`)
   }
   for (const p of paymentsOf(splits, trip.id).reverse()) {
     if (p.personId !== id) continue
@@ -55,7 +59,8 @@ export function emailModel(splits: Splits, trip: SplitTrip, b: PersonBalance, me
     })) : undefined
     return { date: day(e.date), title: e.description, amount: foreign && h ? plain(h[id] ?? 0, home) : plain(n, e.currency), ...(foreign ? { native: h ? plain(n, e.currency) : 'rate still to be set' } : {}), ...(items ? { items } : {}) }
   })
-  const paid = paymentsOf(splits, trip.id).reverse().filter(p => p.personId === id).map(p => ({ label: `You paid back, ${day(p.date)}`, amount: plain(-(paymentHome(p, home) ?? 0), home) }))
+  const paid = [...coveredBy(splits, trip.id, id).flatMap(e => { const h = coveredHome(e, trip); return h === null ? [] : [{ label: `You paid for me: ${e.description.slice(0, 50)}, ${day(e.date)}`, amount: plain(-h, home) }] }),
+    ...paymentsOf(splits, trip.id).reverse().filter(p => p.personId === id).map(p => ({ label: `You paid back, ${day(p.date)}`, amount: plain(-(paymentHome(p, home) ?? 0), home) }))]
   return { trip: trip.name, friend: b.person.name, from: me.name, payTo: me.payTo, total: plain(b.balance, home), ...(note.trim() ? { note: note.trim() } : {}), lines, ...(paid.length ? { paid } : {}) }
 }
 

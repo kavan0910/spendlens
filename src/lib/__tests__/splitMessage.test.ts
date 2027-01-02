@@ -74,6 +74,13 @@ describe('the designed email', () => {
     expect(cleanEmail(JSON.parse(JSON.stringify(model)))).toEqual(model)
     expect(cleanEmail({ ...model, lines: 'x' })).toBeNull()
   })
+  it('lists what they paid for me, and still adds up', () => {
+    const more = S(usd, bill, { ...usd, id: 'r', description: 'Tolls', amount: 5, paidBy: 'a', forMe: 5, split: { mode: 'equal', among: [ME] } } as SplitRec), b = who(more, 'a'), m = emailModel(more, trip, b, me)
+    expect(m.total).toBe('CA$47.25')   // 54.25 less US$5.00 at 1.4
+    expect(m.paid).toEqual([{ label: 'You paid for me: Tolls, Dec 28', amount: '-CA$7.00' }])
+    expect(requestMessage(more, trip, b, me).text).toContain('Dec 28, you paid for me, Tolls: US$5.00 = CA$7.00')
+    expect(emailModel(more, trip, who(more, 'b'), me).paid).toBeUndefined()
+  })
   it('leaves out records of what friends paid and what was only mine', () => {
     const more = S(usd, bill, { ...usd, id: 'r', description: 'Ana paid tolls', paidBy: 'a', split: { mode: 'equal', among: ['a'] } } as SplitRec, { ...usd, id: 'm', description: 'My souvenir', split: { mode: 'equal', among: [ME] } } as SplitRec)
     expect(who(more, 'a').balance).toBe(who(s, 'a').balance)

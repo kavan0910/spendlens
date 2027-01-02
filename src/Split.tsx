@@ -531,6 +531,7 @@ function Friend({ b, trip, splits, say, onRepay, onAsk }: { b: PersonBalance; tr
       </div>
       <ul className="sp-parts num">
         {b.parts.map(p => <li key={p.currency + p.method}>{show(p.native, p.currency)} {p.method}{p.currency !== trip.home && <> → {show(p.home, trip.home)}</>}</li>)}
+        {b.covered > 0 && <li>Paid for you {show(b.covered, trip.home)}</li>}
         {b.paid > 0 && <li>Paid back {show(b.paid, trip.home)}</li>}
         {waiting.map(([c, n]) => <li key={c} className="sp-wait">{show(n, c)} waiting for a rate</li>)}
       </ul>
@@ -568,7 +569,7 @@ function Expenses({ splits, trip, totals, onEdit, onDelete }: { splits: Splits; 
               <div className="sp-what">
                 <b>{e.description}</b>
                 <span className="muted tiny">{fmtDate(e.date)} · {cash ? `Card, and ${show(cash, e.currency)} in cash` : e.method === 'cash' ? 'Cash' : 'Card'} · {e.category}{e.hasImage && ' · receipt'}</span>
-                <span className="muted tiny">{e.paidBy ? `Paid by ${nameOf(trip, e.paidBy)}. Only a record, not counted.` : onlyMe ? 'Only yours. Not on any request.' : `Split between ${among.map(id => nameOf(trip, id)).join(', ') || 'nobody'}`}</span>
+                <span className="muted tiny">{e.paidBy ? `Paid by ${nameOf(trip, e.paidBy)}. ${e.forMe ? `${show(cents(e.forMe), e.currency)} was for you and comes off what they owe.` : 'Only a record, not counted.'}` : onlyMe ? 'Only yours. Not on any request.' : `Split between ${among.map(id => nameOf(trip, id)).join(', ') || 'nobody'}`}</span>
                 {e.split.mode === 'items' && <ItemList trip={trip} currency={e.currency} rule={e.split} />}
                 {broken && <button className="tag bad" onClick={() => onEdit(e)}>Split does not add up · fix</button>}
                 {noRate && <button className="tag warn" onClick={() => onEdit(e)}>Needs a rate · add one</button>}
@@ -793,6 +794,8 @@ function ExpenseForm({ trip, splits, txns, feed, edit, txn, scan, apiKey, onSave
   const [matchId, setMatchId] = useState('')
   const [scannedCur, setScannedCur] = useState('')   // the currency printed on a scanned bill
   const [payHint, setPayHint] = useState('')
+  const [takeOff, setTakeOff] = useState(!!edit?.forMe)
+  const [myPart, setMyPart] = useState(edit?.forMe && edit.forMe !== edit.amount ? String(edit.forMe) : '')   // empty: all of it
   const [countMine, setCountMine] = useState(!edit?.skipMine)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
@@ -851,7 +854,9 @@ function ExpenseForm({ trip, splits, txns, feed, edit, txn, scan, apiKey, onSave
   const ref = useRate(currency, trip.home, f.date, foreign && !multi && !picking && !kept)
   const refRate = foreign ? kept ?? ref.rate : undefined
   const how = cross ? 'charged' : rateMode === 'charged' && f.method !== 'card' ? 'auto' : rateMode
-  const forTrip = foreign && how === 'own' && f.method === 'cash' && allCash && parseRate(own) > 0
+  const forMe = kind === 'other' && takeOff ? (myPart.trim() ? parse(myPart) : total) : 0
+  const rated = kind !== 'other' || takeOff
+  const forTrip = foreign && kind !== 'other' && how === 'own' && f.method === 'cash' && allCash && parseRate(own) > 0
   const draftTrip: SplitTrip = forTrip ? { ...trip, cashRates: { ...trip.cashRates, [currency]: parseRate(own) } } : trip
   const cardCharged = cross ? took!.amount : how === 'charged' ? parse(charged) : 0
 
@@ -863,7 +868,7 @@ function ExpenseForm({ trip, splits, txns, feed, edit, txn, scan, apiKey, onSave
     id: edit?.id ?? '', kind: 'expense', at: 0, tripId: trip.id, date: f.date, description: f.description.trim().slice(0, 120),
     amount: total, currency, method: paid ? 'card' : f.method, category: f.category, split,
     ...(edit?.txnId ? { txnId: edit.txnId } : linked.length === 1 ? { txnId: linked[0].id } : match ? { txnId: match.id } : {}),
-    ...(cashPart > 0 && (paid || f.method === 'card') ? { cash: cashPart } : {}), ...(kind === 'other' ? { paidBy: payer } : {}),
+    ...(cashPart > 0 && (paid || f.method === 'card') ? { cash: cashPart } : {}), ...(kind === 'other' ? { paidBy: payer, ...(forMe > 0 ? { forMe } : {}) } : {}),
     ...(foreign && cardCharged > 0 ? { charged: cardCharged } : {}),
     ...(foreign && how === 'own' && !forTrip && parseRate(own) > 0 ? { rate: parseRate(own) } : {}),
     ...(refRate ? { refRate } : {}),
@@ -955,9 +960,10 @@ function ExpenseForm({ trip, splits, txns, feed, edit, txn, scan, apiKey, onSave
     if (both && !(cashPart > 0 && cents(cashPart) < cents(total))) return setErr('The cash part must be above zero and less than the total.')
     if (matched && matched.currency === currency && cents(matched.amount) !== cents(total) - cents(cashPart)) return setErr(`That transaction is ${show(cents(matched.amount), currency)}, but the card part here is ${show(cents(total) - cents(cashPart), currency)}.`)
     if (kind === 'other' && !payer) return setErr('Pick who paid.')
+    if (kind === 'other' && takeOff && !(forMe > 0 && cents(forMe) <= cents(total))) return setErr('Your part must be above zero and no more than the total.')
     if (kind === 'shared' && !hasFriend(Object.keys(native))) return setErr('Give at least one friend a share.')
-    if (foreign && kind !== 'other' && how === 'own' && !parseRate(own)) return setErr('Enter your rate, or switch back to the usual rate.')
-    if (foreign && kind !== 'other' && how === 'charged' && !okAmount(cardCharged)) return setErr('Enter what the card charged, or switch back to the usual rate.')
+    if (foreign && rated && how === 'own' && !parseRate(own)) return setErr('Enter your rate, or switch back to the usual rate.')
+    if (foreign && rated && how === 'charged' && !okAmount(cardCharged)) return setErr('Enter what the card charged, or switch back to the usual rate.')
     const id = edit?.id ?? newId('expense')
     setBusy(true)
     const hasImage = shot ? await billImage.put(billKey(id), shot) : !noPhoto && !!edit?.hasImage
@@ -978,8 +984,10 @@ function ExpenseForm({ trip, splits, txns, feed, edit, txn, scan, apiKey, onSave
       {!edit && !txn && !linked.length && <Seg label="Source" value={source} onChange={setSource} options={[['type', 'Type it in'], ['pick', 'Pick from my transactions']]} />}
       {picking ? <Picker trip={trip} splits={splits} txns={txns} feed={feed} onPick={choose} onType={() => setSource('type')} /> : <>
         <div className="sp-field"><span>What is this?</span><Seg label="What is this?" value={kind} onChange={setKind} options={[['shared', 'I paid for friends'], ['mine', 'Only for me'], ...(isLinked ? [] : [['other', 'A friend paid'] as [Kind, string]])]} /></div>
-        {kind !== 'shared' && <p className="muted small">{kind === 'mine' ? 'Kept with the trip. No friend owes any of it, and it is never on a request.' : 'Only a record. It changes no balance or spending, and it is never on a request.'}</p>}
+        {kind !== 'shared' && <p className="muted small">{kind === 'mine' ? 'Kept with the trip. No friend owes any of it, and it is never on a request.' : takeOff ? 'Your part comes off what they owe you, counts as your spending, and is listed on their request.' : 'Only a record. It changes no balance or spending, and it is never on a request.'}</p>}
         {kind === 'other' && <div className="add-grid"><label className="wide">Who paid<select value={payer} onChange={e => setPayer(e.target.value)}>{trip.people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label></div>}
+        {kind === 'other' && <label className="sp-check"><input type="checkbox" checked={takeOff} onChange={e => setTakeOff(e.target.checked)} /> Take my part off what they owe me</label>}
+        {kind === 'other' && takeOff && <div className="add-grid"><label className="wide">My part ({currency})<input type="text" inputMode="decimal" autoComplete="off" placeholder={okAmount(total) ? `${total.toFixed(2)}, all of it` : 'All of it'} value={myPart} onChange={e => setMyPart(e.target.value)} /></label></div>}
         {isLinked && <div className="acc-note">From your transactions{multi ? `: ${linked.length} picked, all split the same way.` : '. The amount and currency stay as charged.'}</div>}
         {!edit && !txn && linked.length > 0 && <button type="button" className="btn" onClick={() => { setLinked([]); setF(blankFields(trip.home)) }}>Change selection</button>}
         {multi ? (
@@ -1005,13 +1013,13 @@ function ExpenseForm({ trip, splits, txns, feed, edit, txn, scan, apiKey, onSave
           {matches.map(t => <option key={t.id} value={t.id}>{fmtDate(t.date)} · {show(cents(-t.amount), t.currency || trip.home)} · {t.description}{t.account ? ` · ${t.account}` : ''}</option>)}
         </select></label></div>}
         {cross && <p className="muted">Your card took {show(cents(took!.amount), trip.home)} for {cashPart > 0 ? 'the card part of ' : ''}this {currency} bill, so that is what is shared.</p>}
-        {foreign && !multi && !cross && kind !== 'other' && (
+        {foreign && !multi && !cross && rated && (
           <fieldset>
             <legend>Exchange rate</legend>
             <Seg label="Exchange rate" value={how} onChange={setRateMode} options={[['auto', 'Usual rate'], ['own', 'My own rate'], ...(f.method === 'card' ? [['charged', `Card charged in ${trip.home}`] as ['charged', string]] : [])]} />
             {how === 'own' && <>
               <div className="add-grid"><label className="wide">1 {currency} in {trip.home}<input type="text" inputMode="decimal" autoComplete="off" value={own} onChange={e => setOwn(e.target.value)} /></label></div>
-              {f.method === 'cash' && <label className="sp-check"><input type="checkbox" checked={allCash} onChange={e => setAllCash(e.target.checked)} /> Use this rate for all {currency} cash on this trip</label>}
+              {f.method === 'cash' && kind !== 'other' && <label className="sp-check"><input type="checkbox" checked={allCash} onChange={e => setAllCash(e.target.checked)} /> Use this rate for all {currency} cash on this trip</label>}
             </>}
             {how === 'charged' && <div className="add-grid"><label className="wide">Charged in {trip.home}{both && ', card part'}<input type="text" inputMode="decimal" autoComplete="off" value={charged} onChange={e => setCharged(e.target.value)} /></label></div>}
             <p className="muted" aria-live="polite">

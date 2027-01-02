@@ -269,3 +269,28 @@ describe('e-Transfers that arrive', () => {
     expect(incoming(S(dinner), {}, [got(25, 'Joana Lopez')]).auto).toEqual([])
   })
 })
+
+describe('what a friend paid for me', () => {
+  const dinner = exp({ amount: 100 })   // each friend owes 25
+  const snack = exp({ id: 'sn', description: 'Snacks', amount: 20, paidBy: 'a', forMe: 8, split: { mode: 'equal', among: [ME] } })
+  it('comes off what they owe and nobody else, and counts as my spending', () => {
+    const s = S(dinner, snack), t = tripTotals(s, trip)
+    expect(person(s, 'a')).toMatchObject({ owed: 2500, covered: 800, paid: 0, balance: 1700 })
+    expect(person(s, 'b').balance).toBe(2500)
+    expect([t.total, t.mine, t.outstanding]).toEqual([10000, 2500, 1700 + 2500 + 2500])
+    expect(applySplits([], S(snack)).map(r => [r.id, r.amount, r.currency])).toEqual([['split:sn', -8, 'CAD']])
+    expect(sanitizeSplits(s, {}).splits).toEqual(s)
+  })
+  it('uses a rate, and waits for one when there is none', () => {
+    const us = { ...snack, currency: 'USD', amount: 10, forMe: 10 }
+    expect(person(S(dinner, { ...us, rate: 1.4 }), 'a').balance).toBe(2500 - 1400)
+    const none = S(dinner, us)
+    expect(person(none, 'a').balance).toBe(2500)
+    expect(tripTotals(none, trip).needRate.map(e => e.id)).toEqual(['sn'])
+  })
+  it('can leave me owing them', () => expect(person(S(dinner, { ...snack, amount: 40, forMe: 40 }), 'a').balance).toBe(-1500))
+  it('an e-Transfer for the rest marks them paid', () => {
+    const d = tx({ id: 'bank:z', date: '2027-01-02', description: 'Interac e-Transfer received from ANA LOPEZ', amount: 17, category: 'Transfers' })
+    expect(incoming(S(dinner, snack), {}, [d]).auto).toHaveLength(1)
+  })
+})

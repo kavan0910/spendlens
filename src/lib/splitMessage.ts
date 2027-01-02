@@ -18,8 +18,8 @@ export function breakdown(splits: Splits, trip: SplitTrip, b: PersonBalance): st
     if (e.split.mode !== 'items') { out.push(`${head}: ${plain(n, e.currency)}${inHome}`); continue }
     out.push(`${head}:`)
     for (const l of itemBill(e.split).people[id].lines) {
-      const extra = l.extra ? `, ${l.extra > 0 ? `${plain(l.extra, e.currency)} tip and fees` : `${plain(-l.extra, e.currency)} discount`}` : ''
-      out.push(`  ${l.name}${l.sharedBy > 1 ? ` (your part, shared by ${l.sharedBy})` : ''}: ${plain(l.before, e.currency)} before tax, ${plain(l.tax, e.currency)} tax${extra}, ${plain(l.after, e.currency)} after tax`)
+      const extra = l.extra ? `, ${l.extra > 0 ? `plus ${plain(l.extra, e.currency)} tip and fees` : `minus ${plain(-l.extra, e.currency)} discount`} = ${plain(l.after, e.currency)}` : ''
+      out.push(`  ${l.name}${l.sharedBy > 1 ? ` (your part, shared by ${l.sharedBy})` : ''}: ${plain(l.before, e.currency)} before tax, ${plain(l.tax, e.currency)} tax, ${plain(l.before + l.tax, e.currency)} after tax${extra}`)
     }
     out.push(`  Your total: ${plain(n, e.currency)}${inHome}`)
   }

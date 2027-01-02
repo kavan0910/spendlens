@@ -550,7 +550,7 @@ function ItemList({ trip, currency, rule }: { trip: SplitTrip; currency: string;
           <li key={i.index}>
             <b>{i.name}</b>
             <span className="muted tiny">{rule.items[i.index].who.map(id => nameOf(trip, id)).join(', ') || 'nobody'}</span>
-            <span className="muted tiny num">{show(i.before, currency)} before tax, {show(i.after, currency)} after{i.extra ? ' tax and tip or discount' : ' tax'}</span>
+            <span className="muted tiny num">{show(i.before, currency)} before tax, {show(i.before + i.tax, currency)} after tax{i.extra ? `, ${show(i.after, currency)} with ${extraName(i.extra)}` : ''}</span>
           </li>
         ))}
       </ul>
@@ -613,6 +613,8 @@ const rowKey = () => Math.random().toString(36).slice(2, 10)
 const money2 = (c: number) => (c / 100).toFixed(2)
 const toRow = (i: SplitItem & { qty?: number }): Row => ({ key: rowKey(), name: i.name, price: String(i.price), qty: i.qty ?? 1, who: i.who, untaxed: !!i.untaxed })
 
+const extraName = (n: number) => (n > 0 ? 'tip and fees' : 'discount')
+
 const PROBLEM: Record<NonNullable<ItemBill['problem']>, string> = {
   empty: 'Add at least one item with a price.',
   'no-taxed-item': 'There is tax, but no item has Tax turned on. Turn it on for an item, or set the tax to 0.',
@@ -673,7 +675,7 @@ function BillItems({ trip, everyone, currency, draft, setDraft, bill, shares, ta
                 <button type="button" className="btn" onClick={() => setRow(r.key, { who: everyone })}>Everyone shares this</button>
                 {r.qty > 1 && <><span className="muted">Qty {r.qty}</span>{Number.isInteger(r.qty) && r.qty <= 100 && <button type="button" className="btn" onClick={() => separate(r)}>Separate</button>}</>}
               </div>
-              <p className="muted tiny num">{show(line.before, currency)} before tax + {show(line.tax, currency)} tax = {show(line.before + line.tax, currency)}{line.extra ? `, ${show(line.after, currency)} with tip or discount` : ''}</p>
+              <p className="muted tiny num">{show(line.before, currency)} before tax + {show(line.tax, currency)} tax = {show(line.before + line.tax, currency)}{line.extra ? `, ${show(line.after, currency)} with ${extraName(line.extra)}` : ''}</p>
               {missing && <p className="sp-wait tiny">Needs a person</p>}
             </li>
           )
@@ -707,7 +709,7 @@ function BillItems({ trip, everyone, currency, draft, setDraft, bill, shares, ta
           <div className="sp-who" key={id}>
             <b>{nameOf(trip, id)}</b>
             <ul>{p.lines.map(l => <li key={l.index}><span>{l.name.trim() || `Item ${l.index + 1}`}{l.sharedBy > 1 && <small className="muted"> shared by {l.sharedBy}</small>}</span><span className="num">{show(l.before, currency)} + {show(l.tax, currency)} tax</span></li>)}</ul>
-            <p className="num">{show(p.before, currency)} before tax + {show(p.tax, currency)} tax{p.extra ? ` ${p.extra > 0 ? '+' : '−'} ${show(Math.abs(p.extra), currency)} tip or discount` : ''} = <b>{show(p.after, currency)}</b>{currency !== trip.home && shares?.[id] !== undefined && <> · {show(shares[id], trip.home)}</>}</p>
+            <p className="num">{show(p.before, currency)} before tax + {show(p.tax, currency)} tax{p.extra ? ` ${p.extra > 0 ? '+' : '−'} ${show(Math.abs(p.extra), currency)} ${extraName(p.extra)}` : ''} = <b>{show(p.after, currency)}</b>{currency !== trip.home && shares?.[id] !== undefined && <> · {show(shares[id], trip.home)}</>}</p>
           </div>
         )
       })}

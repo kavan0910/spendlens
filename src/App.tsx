@@ -903,7 +903,7 @@ const SECTIONS: { id: Section; label: string }[] = [
 
 type View = 'spending' | 'split' | 'investments' | 'markets' | 'trading' | 'couch' | 'trips' | 'admin'
 const SIDE_ITEMS = ([
-  { id: 'spending', label: 'Spending', icon: <House size={18} /> },
+  { id: 'spending', label: 'Spending', short: 'Spend', icon: <House size={18} /> },
   { id: 'split', label: 'Split', icon: <UsersThree size={18} /> },
   { id: 'investments', label: 'Investments', short: 'Invest', icon: <ChartLineUp size={18} /> },
   { id: 'markets', label: 'Markets', icon: <Storefront size={18} /> },

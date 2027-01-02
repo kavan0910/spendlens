@@ -168,8 +168,9 @@ export default function App() {
   useEffect(() => {
     const first = synced ? arrived.auto[0] : undefined, trip = first && splits[first.payment.tripId]
     if (!first || trip?.kind !== 'trip') return
-    saveSplits([first.payment], [])
-    say(`${trip.people.find(p => p.id === first.payment.personId)?.name} paid you by e-Transfer. Marked as paid`)
+    // kept with its own date, and never over a deletion: see incoming()
+    setState(s => ((s.splitsGone?.[first.payment.id] ?? 0) >= first.payment.at ? s : { ...s, splits: { ...(s.splits ?? {}), [first.payment.id]: first.payment } }))
+    if (!first.linked) say(`${trip.people.find(p => p.id === first.payment.personId)?.name} paid you by e-Transfer. Marked as paid`)
   }, [synced, arrived]) // eslint-disable-line react-hooks/exhaustive-deps
   const wide = useMedia('(min-width: 1700px)')
   // the entrance animation plays once per visit, counted from when the app (not the lock screen) first shows (index.css :root.entered)

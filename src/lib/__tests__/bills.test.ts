@@ -30,6 +30,10 @@ describe('parseBill', () => {
     expect(cash({ paid_cash: 140, change: 12.56 })).toBe(127.44)
     expect(cash({ paid_card: 127.44 })).toBe(0)
     expect(cash({})).toBeUndefined()
+    // the card slip repeats the amount: never guess from a sum that is off
+    expect(cash({ paid_cash: 89, paid_card: 76.88 })).toBe('unclear')
+    expect(cash({ paid_cash: 89 })).toBe('unclear')
+    expect(cash({ paid_card: 38.44 })).toBe('unclear')
   })
 
   it('rejects images that are not bills', () => {

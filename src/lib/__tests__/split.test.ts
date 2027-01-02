@@ -233,7 +233,7 @@ describe('e-Transfers that arrive', () => {
   it('marks a friend paid when the name and the amount match, once', () => {
     const s = S(dinner), { auto, ask } = incoming(s, {}, [got(25)])
     expect(ask).toEqual([])
-    expect(auto.map(a => a.payment)).toEqual([{ id: 'payment-auto:bank:in', kind: 'payment', at: 0, tripId: 't', personId: 'a', date: '2027-01-02', amount: 25, currency: 'CAD', method: 'etransfer', txnId: 'bank:in', auto: true }])
+    expect(auto.map(a => a.payment)).toEqual([{ id: 'payment-auto:bank:in', kind: 'payment', at: Date.parse('2027-01-02'), tripId: 't', personId: 'a', date: '2027-01-02', amount: 25, currency: 'CAD', method: 'etransfer', txnId: 'bank:in', auto: true }])
     const after = { ...s, [auto[0].payment.id]: auto[0].payment }
     expect(person(after, 'a').balance).toBe(0)
     expect(incoming(after, {}, [got(25)])).toEqual({ auto: [], ask: [] })
@@ -243,6 +243,19 @@ describe('e-Transfers that arrive', () => {
     expect(incoming(S(dinner), {}, [got(10)])).toMatchObject({ auto: [], ask: [{ named: true, payment: { personId: 'a', amount: 10 } }] })
     expect(incoming(S(dinner), {}, [got(25, 'J SMITH')]).ask.map(a => [a.named, a.payment.personId])).toEqual([[false, 'a'], [false, 'b'], [false, 'c']])
     expect(incoming(S(dinner), {}, [got(7, 'J SMITH')])).toEqual({ auto: [], ask: [] })
+  })
+  it('links a repayment you already wrote down instead of counting it again', () => {
+    const half = pay({ id: 'p1', at: 5, amount: 12.5, date: '2027-01-01' }), s = S(dinner, half)   // 12.50 left, and 12.50 arrives
+    const r = incoming(s, {}, [got(12.5)])
+    expect(r).toMatchObject({ ask: [], auto: [{ linked: true, payment: { ...half, at: 6, txnId: 'bank:in' } }] })
+    const after = { ...s, p1: r.auto[0].payment }
+    expect(person(after, 'a').balance).toBe(1250)
+    expect(incoming(after, {}, [got(12.5)])).toEqual({ auto: [], ask: [] })
+    expect(incoming(S(dinner, { ...half, method: 'cash' }), {}, [got(12.5)]).auto[0].linked).toBeUndefined()
+  })
+  it('an automatic record never beats a later deletion on another device', () => {
+    const p = incoming(S(dinner), {}, [got(25)]).auto[0].payment
+    expect(mergeSplits({ splits: {}, splitsGone: { [p.id]: Date.parse('2027-01-03') } }, { splits: { [p.id]: p } }).splits).toEqual({})
   })
   it('still counts as paid when it is what you asked for before the total changed', () => {
     const t = { ...trip, asked: { a: { at: 1, via: 'email' as const, amount: 2000 } } }

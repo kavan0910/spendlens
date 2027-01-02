@@ -207,30 +207,39 @@ const words = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').
 /** Every word of your friend's name is in the sender's ("Ana" or "Ana L" matches "ANA MARIA LOPEZ"). */
 const sameName = (friend: string, sender: string[]) => { const w = words(friend); return !!w.length && w.every(a => sender.some(b => b === a || (a.length === 1 && b[0] === a))) }
 
-export interface Incoming { payment: SplitPayment; sender: string; named: boolean }
+export interface Incoming { payment: SplitPayment; sender: string; named: boolean; linked?: boolean }   // linked: a repayment you had already written down
 /**
  * e-Transfers that arrived and look like a friend paying you back.
  *  - auto: the sender's name matches exactly one friend, and the amount is exactly what they owe (or what you last asked for). Safe to record.
+ *    A repayment you already wrote down yourself is linked to its deposit instead of being counted again.
  *  - ask: the name matches but the amount does not, or the amount matches but not the name. You decide.
- * The record's id comes from the transaction, so two devices can never record it twice, and one you deleted or dismissed stays gone.
+ * An automatic record is dated with its transfer, so anything you do to it on any device wins. Its id comes from the transaction, so two devices can never record it twice, and one you deleted or dismissed stays gone.
  */
 export function incoming(s: Splits, gone: Record<string, number>, txns: Txn[]): { auto: Incoming[]; ask: Incoming[] } {
   const out = { auto: [] as Incoming[], ask: [] as Incoming[] }
-  const linked = new Set(Object.values(s).flatMap(r => (r.kind === 'payment' && r.txnId ? [r.txnId] : [])))
+  const payments = Object.values(s).filter((r): r is SplitPayment => r.kind === 'payment')
+  const linked = new Set(payments.flatMap(p => (p.txnId ? [p.txnId] : [])))
+  const loose = payments.flatMap(p => { const trip = s[p.tripId]; return !p.txnId && p.method !== 'cash' && trip?.kind === 'trip' ? [{ p, home: trip.home, name: trip.people.find(x => x.id === p.personId)?.name ?? '' }] : [] })
   const open = tripsOf(s).flatMap(trip => {
     const since = (id: string) => expensesOf(s, trip.id).filter(e => !e.paidBy && sharers(e.split).includes(id)).map(e => e.date).sort()[0]
     return tripTotals(s, trip).people.filter(b => b.balance > 0).map(b => ({ trip, b, since: since(b.person.id) ?? '9999' }))
   })
-  if (!open.length) return out
+  if (!open.length && !loose.length) return out
   for (const t of txns) {
     const id = `payment-auto:${t.id}`
     if (!(t.amount > 0) || t.pending || t.covered || !t.id.startsWith('bank:') || linked.has(t.id) || s[id] || gone[id] || !/e-?transfer/i.test(t.description)) continue
     const sender = /\bfrom\s+(.+)$/i.exec(t.description)?.[1].trim() ?? '', from = words(sender), got = cents(t.amount)
+    const mine = loose.filter(({ p, home, name }) => p.currency === (t.currency || home) && cents(p.amount) === got && Math.abs(Date.parse(p.date) - Date.parse(t.date)) <= 7 * 864e5 && (!from.length || sameName(name, from)))
+    if (mine.length) {
+      // just after your own edit, so any later change or deletion of yours still wins
+      if (mine.length === 1) out.auto.push({ payment: { ...mine[0].p, at: mine[0].p.at + 1, txnId: t.id }, sender, named: true, linked: true })
+      continue
+    }
     const all = open.filter(o => t.date >= o.since && (t.currency || o.trip.home) === o.trip.home)
       .map(o => ({ ...o, named: sameName(o.b.person.name, from), exact: got === o.b.balance || (!o.b.paid && got === o.trip.asked?.[o.b.person.id]?.amount) }))
     const named = all.filter(o => o.named), sure = named.filter(o => o.exact)
     const make = (o: typeof all[number], auto: boolean): Incoming => ({ sender, named: o.named,
-      payment: { id, kind: 'payment', at: 0, tripId: o.trip.id, personId: o.b.person.id, date: t.date, amount: t.amount, currency: o.trip.home, method: 'etransfer', txnId: t.id, ...(auto ? { auto: true } : {}) } })
+      payment: { id, kind: 'payment', at: auto ? Date.parse(t.date) : 0, tripId: o.trip.id, personId: o.b.person.id, date: t.date, amount: t.amount, currency: o.trip.home, method: 'etransfer', txnId: t.id, ...(auto ? { auto: true } : {}) } })
     if (sure.length === 1 && new Set(named.map(o => o.b.person.id)).size === 1) out.auto.push(make(sure[0], true))
     else out.ask.push(...(named.length ? named : all.filter(o => o.exact)).map(o => make(o, false)))
   }

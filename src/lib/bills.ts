@@ -12,7 +12,7 @@ export interface Bill {
   tip?: number        // read from the bill; used when splitting it
   discount?: number
   total: number
-  cash?: number       // the part of the total paid in cash, when the bill says how it was paid (the whole total when it was all cash, 0 when it was all card)
+  cash?: number | 'unclear'   // the part of the total paid in cash, when the bill says how it was paid (the whole total when it was all cash, 0 when it was all card)
   note?: string
   hasImage?: boolean
   at: number
@@ -20,12 +20,13 @@ export interface Bill {
 
 const num = (v: unknown) => { const n = typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(/[^0-9.-]/g, '')); return Number.isFinite(n) ? n : 0 }
 
-/** How much of the total was cash, or undefined when the bill does not say. The card amount is the surer one: cash can include change. */
-function cashPaid(total: number, cash: number, card: number, change: number): number | undefined {
-  const c = (n: number) => Math.round(n * 100) / 100
+/** How much of the total was cash: 'unclear' when the payment lines do not add up to it (so nothing is guessed), undefined when there are none. */
+function cashPaid(total: number, cash: number, card: number, change: number): number | 'unclear' | undefined {
   if (!(total > 0) || (!(cash > 0) && !(card > 0))) return undefined
-  const part = !(cash > 0) ? 0 : card > 0 && card < total ? total - card : cash - Math.max(0, change)
-  return c(Math.min(total, Math.max(0, part)))
+  const near = (n: number) => Math.abs(n - total) <= 0.051   // cash totals are rounded to 5 cents
+  if (!(cash > 0)) return near(card) ? 0 : 'unclear'
+  if (!(card > 0)) return near(cash - Math.abs(change)) || (!change && cash > total) ? total : 'unclear'
+  return near(cash + card - Math.abs(change)) && card < total ? Math.round((total - card) * 100) / 100 : 'unclear'
 }
 
 /** Turns the model's JSON into a clean Bill. Throws when no line items were found. */

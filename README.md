@@ -34,7 +34,8 @@ You sign in on the bank's own page; SpendLens never sees your password.
 How it works: a small server (`server/`, mounted by Vite in dev) holds the Plaid secret and access tokens, which are
 **encrypted at rest** in `server/data` (AES-256-GCM) and never sent to the browser. The app syncs on load, on window focus,
 every 5 minutes, and on demand. Pending transactions are shown and replaced when they post, card payments and moves between your
-own accounts are excluded so nothing is counted twice, and you can filter the whole dashboard by account.
+own accounts are excluded so nothing is counted twice, money someone owed you can be marked **Paid me back** (it lowers your spending
+instead of counting as income), and you can filter the whole dashboard by account.
 
 "Real time" is limited by Plaid: banks typically publish new transactions within hours. Instant updates need Plaid webhooks,
 which require a publicly reachable server (not implemented). No keys yet? **Accounts** has a clearly labelled *simulated*

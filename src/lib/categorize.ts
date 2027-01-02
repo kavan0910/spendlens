@@ -23,6 +23,7 @@ export const BUILTIN: Category[] = [
   { name: 'Education', color: '#7a82bd', kind: 'expense' },
   { name: 'Fees & Charges', color: '#9a9486', kind: 'expense' },
   { name: 'Person Transfers', color: '#b08968', kind: 'expense' },
+  { name: 'Paid me back', color: '#6f9f7a', kind: 'expense' },   // what someone owed you: it lowers your spending, like a refund
   { name: 'Credit Card Payments', color: '#5f7fa8', kind: 'expense' },
   { name: 'Transfers', color: '#7d786d', kind: 'transfer' },
   { name: 'Cash', color: '#a8a29e', kind: 'expense' },
@@ -38,6 +39,9 @@ export function setCustomCategories(custom: Category[]) {
   meta.clear()
   for (const c of CATEGORIES) meta.set(c.name, c)
 }
+export const PAID_BACK = 'Paid me back'
+/** A remembered category for one amount: only money coming in can be a repayment, so what you send that person stays spending. */
+export const ruleFor = (cat: string, amount: number) => (cat === PAID_BACK && amount < 0 ? 'Person Transfers' : cat)
 export const isBuiltin = (name: string) => BUILTIN.some(c => c.name === name)
 export const kindOf = (name: string): Kind => meta.get(name)?.kind ?? 'expense'
 export const catColor = (n: string) => meta.get(n)?.color ?? '#8a857a'

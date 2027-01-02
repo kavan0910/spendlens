@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { accountLabel, ago, categoryFor, mergeBank, plaidCategory, type BankItem, type ServerTxn } from '../bank'
-import { setCustomCategories } from '../categorize'
+import { merchantOf, setCustomCategories } from '../categorize'
 import { summarize } from '../analytics'
 import type { Txn } from '../types'
 
@@ -170,5 +170,17 @@ describe('settings that follow you across devices', () => {
     expect(r.billsGone).toEqual({ old: 5 })
     expect(extractSettings(r)).toMatchObject({ bills: { a: b }, billsGone: { old: 5 } })
     expect(applySettings(r, extractSettings(r))).toBe(r)
+  })
+})
+
+describe('Paid me back', () => {
+  const inn = { primary: 'TRANSFER_IN', detailed: 'TRANSFER_IN_TRANSFER_IN_FROM_APPS' }, rules = { [merchantOf('Interac e-Transfer received from Sam')]: 'Paid me back' }
+  it('is remembered for money from that person, and what you send them stays spending', () => {
+    expect(categoryFor('Interac e-Transfer received from Sam', 40, inn, rules)).toBe('Paid me back')
+    expect(categoryFor('Interac e-Transfer sent to Sam', -25, inn, rules)).toBe('Person Transfers')
+  })
+  it('lowers spending and is never income', () => {
+    const t = (id: string, amount: number, category: string) => ({ id, date: '2027-01-01', description: id, amount, category, source: 'x' })
+    expect(summarize([t('dinner', -100, 'Dining'), t('back', 40, 'Paid me back')])).toMatchObject({ income: 0, spend: 60, refunds: 40 })
   })
 })

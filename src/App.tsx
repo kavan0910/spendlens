@@ -30,7 +30,7 @@ import { accountLabel, acctOf, ago, invest, mergeBank } from './lib/bank'
 import { reconcileSplitwise, type SwCsv, type SwPayload } from './lib/splitwise'
 import { useBank } from './lib/useBank'
 import { useSettingsSync } from './lib/useSettingsSync'
-import { CATEGORIES, E_TRANSFER, catColor, merchantOf, payeeOf, setCustomCategories } from './lib/categorize'
+import { CATEGORIES, E_TRANSFER, PAID_BACK, catColor, merchantOf, payeeOf, ruleFor, setCustomCategories } from './lib/categorize'
 import {
   byCategory, categoryTrend, dailySeries, dailySpend, fmtMonth, isRefund, isTransfer, largestExpenses, monthOf, monthly, dailyStats, paceSeries, recurring, savingsRateSeries, spanDays, spanMonths, spendOf, summarize, topMerchants, weekdaySpend,
 } from './lib/analytics'
@@ -131,7 +131,7 @@ export default function App() {
         const { txns: parsed, report } = await parseFile(f)
         const categorised = parsed.map(t => {
           const r = rules[merchantOf(t.description)]
-          return r ? { ...t, category: r } : t
+          return r ? { ...t, category: ruleFor(r, t.amount) } : t
         })
         // check against what is already stored AND against files imported earlier in this same batch
         const res = dedupe([...txns, ...fresh], categorised)
@@ -283,8 +283,8 @@ export default function App() {
   }
 
   const setPayee = (key: string, cat: string) => {
-    setState(s => ({ ...s, rules: { ...s.rules, [key]: cat }, txns: s.txns.map(t => (merchantOf(t.description) === key ? { ...t, category: cat, manual: true } : t)) }))
-    say(`${key.replace('E-Transfer ', '')} → ${cat === 'Person Transfers' ? 'counts as spending' : cat === 'Transfers' ? 'your own account (ignored)' : cat}`)
+    setState(s => ({ ...s, rules: { ...s.rules, [key]: cat }, txns: s.txns.map(t => (merchantOf(t.description) === key ? { ...t, category: ruleFor(cat, t.amount), manual: true } : t)) }))
+    say(`${key.replace('E-Transfer ', '')} → ${cat === 'Person Transfers' ? 'counts as spending' : cat === 'Transfers' ? 'your own account (ignored)' : cat === PAID_BACK ? 'paid you back, so it lowers your spending' : cat}`)
   }
 
   const exportCsv = () => {
@@ -441,7 +441,7 @@ export default function App() {
       e.n++; e.cats.set(t.category, (e.cats.get(t.category) ?? 0) + 1)
       m.set(key, e)
     }
-    return [...m.values()].map(e => ({ ...e, cat: [...e.cats].sort((a, b) => b[1] - a[1])[0][0] })).sort((a, b) => (b.sent + b.received) - (a.sent + a.received))
+    return [...m.values()].map(e => ({ ...e, cat: e.cats.has(PAID_BACK) ? PAID_BACK : [...e.cats].sort((a, b) => b[1] - a[1])[0][0] })).sort((a, b) => (b.sent + b.received) - (a.sent + a.received))
   })()
   const unreviewed = payees.filter(p => p.cat === 'Person Transfers')
   const unreviewedNet = unreviewed.reduce((a, p) => a + p.sent - p.received, 0)
@@ -840,7 +840,7 @@ export default function App() {
         {payees.length > 0 && (
           <div className="card c12" id="payees">
             <h3>People you send money to</h3>
-            <div className="sub">Interac transfers. Tell SpendLens which are spending and which are just your own other accounts</div>
+            <div className="sub">Interac transfers. Tell SpendLens which are spending, which paid you back, and which are just your own other accounts</div>
             <Payees payees={payees} fmt={$.full} onSet={setPayee} />
           </div>
         )}
@@ -874,6 +874,7 @@ export default function App() {
               <ul className="rules">
                 <li><b>Income</b> is money in from salary and other income sources.</li>
                 <li><b>Spending</b> is money out, net of refunds, so a refund reduces spending instead of inflating income.</li>
+                <li><b>Paid me back</b> is money someone owed you. It reduces spending the same way, because what you paid for them was counted when you paid it.</li>
                 <li><b>Investments</b> ({$.full(summarize(base).invested)} overall) count as saved, not spent.</li>
                 <li><b>Transfers</b> between your own accounts ({transfers.length} rows, {$.full(transfers.reduce((a, t) => a + Math.abs(t.amount), 0) / 2)} moved) are excluded to avoid double counting.</li>
                 <li><b>Credit card payments</b> count as spending only when that card is not connected. When it is, the card's purchases are counted instead.</li>
@@ -1136,7 +1137,7 @@ function Header({ children, currency, setCurrency, tabs, landing }: { children?:
   )
 }
 
-const PAYEE_OPTIONS: [string, string][] = [['Person Transfers', 'Counts as spending'], ['Transfers', 'My own account (ignore)'], ['Housing', 'Rent / Housing']]
+const PAYEE_OPTIONS: [string, string][] = [['Person Transfers', 'Counts as spending'], [PAID_BACK, 'Paid me back what they owed'], ['Transfers', 'My own account (ignore)'], ['Housing', 'Rent / Housing']]
 function Payees({ payees, fmt, onSet }: { payees: { key: string; name: string; sent: number; received: number; n: number; cat: string }[]; fmt: (n: number) => string; onSet: (key: string, cat: string) => void }) {
   const [all, setAll] = useState(false)
   const shown = all ? payees : payees.slice(0, 8)

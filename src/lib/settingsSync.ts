@@ -1,5 +1,5 @@
 import { invest } from './bank'
-import { RETIRED_KEYS, hadRetiredKey, merchantOf, type Category } from './categorize'
+import { RETIRED_KEYS, hadRetiredKey, merchantOf, ruleFor, type Category } from './categorize'
 import type { Txn } from './types'
 import type { Persisted } from './store'
 import type { Bill } from './bills'
@@ -68,7 +68,7 @@ export function applySettings<T extends Persisted>(s0: T, remote: Settings): T {
       return t
     }
     // rules made on another device apply here straight away, not only after the next bank sync
-    const rule = rulesChanged && !t.manual ? r.rules[merchantOf(t.description)] : undefined
+    const saved = rulesChanged && !t.manual ? r.rules[merchantOf(t.description)] : undefined, rule = saved && ruleFor(saved, t.amount)
     if (rule && rule !== t.category) { changed = true; return { ...t, category: rule } }
     return t
   })

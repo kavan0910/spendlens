@@ -67,13 +67,15 @@ For when you paid for everyone. Open **Split**, name the trip, add your friends,
 
 - **Your spending is your share.** A split transaction counts at your part only. Cash and typed-in expenses add your part to your spending; turn that off if the cash withdrawal already counts.
 - **Rates.** Each foreign expense keeps its own, so a debt does not move when the exchange rate does. In order: what your card really charged, a rate you typed, the trip's cash rate (cash only), then the European Central Bank reference rate for that day. Without a rate it says so; it is never counted 1:1.
-- **Cash.** Enter it by hand. You can set one rate for all the cash in a currency on a trip.
+- **Cash.** Enter it by hand. You can set one rate for all the cash in a currency on a trip. Paid partly by card and partly in cash? Choose **Card and cash**; each part keeps its own rate.
+- **Not in your bank yet?** Card purchases only arrive once the bank posts them. Type the expense in now, then edit it and match it to the bank transaction when it shows up, so it is counted once.
+- **Only for the record.** Mark an expense **Only for me** (counts as your own spending) or **A friend paid** (counts nowhere). Neither changes what anyone owes or appears on a request.
 - **Repayments** can be full or partial, in any currency. Link the deposit you received and it is not counted as income.
 - **Groups.** Save the people you often share with under **My groups**, and start a trip from one. Changing or deleting a group never changes a trip.
 - **Bills, item by item.** Choose **By item** (or **Scan a bill**) and say who had what; an item with several people is shared equally. Tax is spread over the taxed items by price, tip and discounts over every item, so each person's total before and after tax adds up to the bill. Scanning sends the photo to Google Gemini and needs the same key as the AI chat; typing the items works without it. A linked transaction's bill has to match what you paid, and a foreign bill on a home currency charge uses what your card took.
 - **Exchange fee.** A trip can add a flat fee (CA$2.00 by default, 0 turns it off) once to each friend who owes anything in a foreign currency, to cover what you pay to exchange it. It shows as its own line.
-- **Asking to pay.** Set your name and Interac e-Transfer email under **How friends pay you**, then use **Ask to pay** on a friend: you see the exact message, can change it, and send it by email, open it in Messages (you press send there) or copy it. Sending from SpendLens needs `SMTP_HOST`, `SMTP_USER` and `SMTP_PASS` in `.env.local`; without them it opens your mail app.
-- **Limits:** you are always the one who paid. Expenses paid by someone else belong in Splitwise.
+- **Asking to pay.** Set your name and Interac e-Transfer email under **How friends pay you**, then use **Ask to pay** on a friend: you see the exact email, can add a note and choose which receipts go with it. Or open the text version in Messages (you press send there; no receipts) or copy it. Sending from SpendLens needs `SMTP_HOST`, `SMTP_USER` and `SMTP_PASS` in `.env.local`; without them it opens your mail app.
+- **Limits:** only what you paid creates a debt. To settle expenses friends paid for you, use Splitwise.
 
 ## Investments tab
 

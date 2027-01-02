@@ -43,4 +43,19 @@ describe('emailing a split request', () => {
     for (let i = 0; i < 31; i++) codes.push((await post(msg)).status)
     expect([codes[0], codes[1], codes[29], codes[30]]).toEqual([502, 200, 200, 429])
   })
+  it('sends the designed email with the receipts you picked, and nothing when one is missing', async () => {
+    const sendPersonal = vi.fn(async (_: Parameters<Mail['sendPersonal']>[0]) => {})
+    const { url, post } = await start({ configured: () => true, sendPersonal })
+    const png = Buffer.from('fake photo'), put = (id: string, mime: string) => fetch(url.replace('split/email', 'bill-image'), { method: 'POST', headers: { 'content-type': 'application/json', 'x-spendlens': '1' }, body: JSON.stringify({ id, mime, data: png.toString('base64') }) })
+    await put('split:e1', 'image/jpeg'); await put('split:e2', 'application/pdf')
+    const email = { trip: 'Road trip', friend: 'Ana', from: 'Sam', payTo: 'sam@example.com', total: 'CA$5.00', lines: [{ date: 'Jan 1', title: 'Lunch <i>', amount: 'CA$5.00' }] }
+    expect((await post({ ...msg, email, receipts: [{ id: 'split:e1', title: 'Lunch: "A/B"' }, { id: 'split:e2', title: 'Hotel' }] })).status).toBe(200)
+    const m = sendPersonal.mock.calls[0][0]
+    expect(m.html).toContain('Lunch &lt;i&gt;')
+    expect(m.html).toContain('src="cid:receipt-1@spendlens"')
+    expect(m.attachments).toMatchObject([{ filename: 'Lunch AB.jpg', contentType: 'image/jpeg', cid: 'receipt-1@spendlens' }, { filename: 'Hotel.pdf', contentType: 'application/pdf' }])
+    expect(m.attachments![0].content.equals(png)).toBe(true)
+    for (const id of ['split:nope', '__proto__', '../store']) expect((await post({ ...msg, email, receipts: [{ id, title: 'x' }] })).status).toBe(404)
+    expect(sendPersonal).toHaveBeenCalledTimes(1)
+  })
 })

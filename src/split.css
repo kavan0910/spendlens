@@ -30,7 +30,12 @@
 .sp-form input[readonly], .sp-form select:disabled { color: var(--muted); background-color: var(--s2); }
 .sp-person, .sp-exact { display: flex; align-items: center; gap: var(--sp-75); }
 .sp-person input { flex: 1; min-width: 0; }
-.sp-friend-row { display: grid; gap: var(--sp-50); }
+.sp-friend-row { display: grid; gap: var(--sp-75); padding: var(--sp-100) var(--sp-150, 12px) var(--sp-150, 12px); border: 1px solid var(--line-hover); border-radius: var(--r-lg); background: var(--s2); }
+.sp-feed { display: grid; gap: var(--sp-75); }
+.sp-feed p { margin: 0; }
+.sp-feed .sp-link { display: inline; min-height: 0; }
+.sp-feed .btn { justify-self: start; }
+.sp-preview { display: block; width: 100%; min-height: 320px; border: 1px solid var(--line-hover); border-radius: var(--r-lg); background: #eef0ea; }
 .sp-link { justify-self: start; min-height: 28px; padding: 0; border: 0; background: none; color: var(--accent-ink); font: 500 13px/20px var(--font); text-decoration: underline; cursor: pointer; }
 .split input[type=email], .split input[type=tel] { min-height: 36px; padding: 0 var(--sp-100); border: 1px solid var(--line-hover); border-radius: var(--r-lg); background: var(--s1); color: var(--text); }
 .sp-message { width: 100%; resize: vertical; }

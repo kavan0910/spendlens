@@ -191,3 +191,33 @@ describe('a scanned bill, item by item', () => {
     expect(applySplits([], { g })).toEqual([])
   })
 })
+
+describe('paid partly by card, partly in cash', () => {
+  const t: SplitTrip = { id: 't', kind: 'trip', at: 1, name: 'Trip', home: 'CAD', createdAt: 1, people: [{ id: 'a', name: 'Ana' }] }
+  const e: SplitExpense = { id: 'e', kind: 'expense', at: 1, tripId: 't', date: '2027-01-01', description: 'Hotel', amount: 100, currency: 'USD', method: 'card', category: 'Travel', cash: 40, charged: 87, refRate: 1.4, split: { mode: 'equal', among: [ME, 'a'] } }
+  const row = { id: 'bank:1', date: '2027-01-01', description: 'HOTEL', amount: -87, category: 'Travel', source: 'Bank', currency: 'CAD' }
+  it('each part keeps its own rate', () => {
+    expect(homeTotal(e, t)).toMatchObject({ total: 8700 + 5600, cash: 5600, from: 'charged' })
+    expect(homeTotal({ ...e, charged: undefined, rate: 1.5 }, t)!.total).toBe(15000)
+    expect(homeTotal({ ...e, refRate: undefined }, t)!.total).toBe(8700 + 5800)
+    expect(homeTotal(e, { ...t, cashRates: { USD: 1.3 } })!.cash).toBe(5200)
+    const p = tripTotals({ t, e }, t).people[0]
+    expect(p.owed).toBe(7150)
+    expect(p.parts).toEqual([{ currency: 'USD', method: 'card', native: 3000, home: 4350 }, { currency: 'USD', method: 'cash', native: 2000, home: 2800 }])
+  })
+  it('my share counts once: the card part on its transaction, the cash part as a row', () => {
+    const sum = (x: SplitExpense, tx = [row]) => applySplits(tx, { t, e: x }).map(r => [r.id, r.amount])
+    expect(sum({ ...e, txnId: 'bank:1' }).sort()).toEqual([['bank:1', -43.5], ['split:e', -28]])
+    expect(sum({ ...e, txnId: 'bank:1', skipMine: true })).toEqual([['bank:1', -43.5]])
+    expect(sum(e, [])).toEqual([['split:e', -71.5]])
+    expect(sum({ ...e, skipMine: true }, [])).toEqual([['split:e', -43.5]])
+  })
+  it('what a friend paid is only a record', () => {
+    const r: SplitExpense = { ...e, paidBy: 'a', split: { mode: 'equal', among: ['a'] } }
+    expect(tripTotals({ t, r }, t)).toMatchObject({ total: 0, mine: 0, outstanding: 0, needRate: [], broken: [] })
+    expect(applySplits([], { t, r: { ...r, id: 'r', split: { mode: 'equal', among: [ME] } } })).toEqual([])
+    expect(personInUse({ t, e: { ...r, split: { mode: 'equal', among: [ME] } } }, 't', 'a')).toBe(true)
+    expect(sanitizeSplits({ e: r }, {}).splits).toEqual({ e: r })
+    expect(sanitizeSplits({ e: { ...e, cash: 100 } }, {}).splits.e).not.toHaveProperty('cash')
+  })
+})

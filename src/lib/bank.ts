@@ -1,3 +1,4 @@
+import type { EmailModel } from './splitEmail'
 import { REMITTANCE, categorize, kindOf, merchantOf } from './categorize'
 import { dedupe } from './dedupe'
 import type { InvestPayload, QuotesPayload } from './invest'
@@ -41,7 +42,7 @@ export const bank = {
   status: () => call<BankStatus>('GET', '/status'),
   transactions: () => call<{ items: BankItem[]; txns: ServerTxn[]; splitwise?: SwPayload }>('GET', '/transactions'),
   splitEmailReady: () => call<{ configured: boolean }>('GET', '/split/email'),
-  splitEmail: (m: { to: string; subject: string; text: string; replyTo?: string; fromName?: string }) => call<{ ok: true }>('POST', '/split/email', m),
+  splitEmail: (m: { to: string; subject: string; text: string; email?: EmailModel; receipts?: { id: string; title: string }[]; replyTo?: string; fromName?: string }) => call<{ ok: true }>('POST', '/split/email', m),
   /** refresh: also ask the banks to fetch from the bank right now (manual Sync only: Plaid bills it per call). */
   sync: (itemId?: string, refresh = false) => call<{ items: BankItem[]; refreshing?: boolean }>('POST', '/sync', { ...(itemId ? { itemId } : {}), ...(refresh ? { refresh: true } : {}) }),
   reconnect: (itemId: string) => call<{ autoReconnect: AutoReconnect }>('POST', '/reconnect', { itemId }),

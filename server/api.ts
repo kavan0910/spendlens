@@ -7,13 +7,16 @@ import { createSplitwise, SplitwiseError, type SplitwiseClient } from './splitwi
 import { createMarket } from './market.ts'
 import { combine, sanitizeSettings } from './settings.ts'
 import { isEmail } from '../src/lib/split.ts'
+import { cleanEmail, emailHtml, type EmailReceipt } from '../src/lib/splitEmail.ts'
 import type { Reconnector } from './reconnect.ts'
 import type { BankTxn, Item, SplitwiseData, Store } from './store.ts'
 
 const BILL_MAX_B64 = Math.ceil(8 * 1024 * 1024 / 3) * 4
 
 /** Sends a split request to a friend (see markets/mailer.ts). */
-export interface Mail { configured: () => boolean; sendPersonal: (m: { to: string; subject: string; text: string; replyTo?: string; fromName?: string }) => Promise<void> }
+export interface Mail { configured: () => boolean; sendPersonal: (m: { to: string; subject: string; text: string; html?: string; attachments?: MailFile[]; replyTo?: string; fromName?: string }) => Promise<void> }
+export interface MailFile { filename: string; content: Buffer; contentType: string; cid?: string }
+const MAIL_FILES_MAX = 18 * 1024 * 1024   // most mailboxes refuse anything over 25 MB, and encoding adds a third
 const MAIL_PER_HOUR = 30
 
 export interface BankApiDeps { store: Store; plaid: PlaidProvider | null; demo: Provider; now?: () => number; market?: ReturnType<typeof createMarket>; splitwise?: SplitwiseClient; reconnect?: Reconnector; mail?: Mail }
@@ -136,10 +139,22 @@ export function createBankApi({ store, plaid, demo, now = Date.now, market = cre
       const to = body?.to, replyTo = body?.replyTo, subject = line(body?.subject, 200), text = typeof body?.text === 'string' ? body.text.trim() : ''
       if (!isEmail(to) || (replyTo && !isEmail(replyTo))) return fail(400, 'That email address does not look right')
       if (!subject || !text || text.length > 50_000) return fail(400, 'The message is empty or too long')
+      // receipts are named by their bill id, so only photos you stored can ever be attached
+      const model = cleanEmail(body?.email), files: MailFile[] = [], shown: EmailReceipt[] = []
+      for (const [n, r] of (Array.isArray(body?.receipts) ? body.receipts.slice(0, 30) : []).entries()) {
+        const id = String(r?.id ?? ''), meta = Object.hasOwn(store.data.billImages ?? {}, id) ? store.data.billImages![id] : undefined, content = meta ? store.blobs.get(`bill:${id}`) : null
+        const title = line(r?.title, 120) || 'Receipt'
+        if (!meta || !content) return fail(404, `The receipt for ${title} is not stored here. Untick it, or add it again`)
+        const inline = /^image\/(jpeg|png|gif)$/.test(meta.mime), cid = `receipt-${n + 1}@spendlens`
+        const ext = meta.mime === 'application/pdf' ? 'pdf' : meta.mime === 'image/jpeg' ? 'jpg' : meta.mime.slice(6).replace(/\W.*/, '')
+        files.push({ filename: `${title.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().slice(0, 60) || 'Receipt'}.${ext}`, content, contentType: meta.mime, ...(inline ? { cid } : {}) })
+        shown.push({ title, ...(inline ? { src: `cid:${cid}` } : {}) })
+      }
+      if (files.reduce((a, f) => a + f.content.length, 0) > MAIL_FILES_MAX) return fail(413, 'These receipts are too big for one email. Untick some')
       mailed = mailed.filter(t => now() - t < 3600e3)
       if (mailed.length >= MAIL_PER_HOUR) return fail(429, 'Too many emails in the last hour. Try again later')
       mailed.push(now())
-      try { await mail.sendPersonal({ to, subject, text, ...(replyTo ? { replyTo } : {}), ...(line(body?.fromName, 60) ? { fromName: line(body.fromName, 60) } : {}) }) }
+      try { await mail.sendPersonal({ to, subject, text, ...(model ? { html: emailHtml(model, shown) } : {}), ...(files.length ? { attachments: files } : {}), ...(replyTo ? { replyTo } : {}), ...(line(body?.fromName, 60) ? { fromName: line(body.fromName, 60) } : {}) }) }
       catch (e) { console.error(`[split] email failed: ${(e as Error).message}`); return fail(502, 'The email could not be sent. Check the email settings, or message them instead') }
       return ok({ ok: true })
     }

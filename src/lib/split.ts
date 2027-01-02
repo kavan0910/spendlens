@@ -2,7 +2,7 @@ import type { Txn } from './types.ts'
 
 /*
  * Split: money you paid for other people, and what they still owe you.
- *  - You are the one who paid, except for records of what a friend paid (`paidBy`), which count nowhere. Each expense is divided between you ("me") and the people on the trip.
+ *  - You are the one who paid, except for what a friend paid (`paidBy`): a record that counts nowhere, unless part of it was for you (`forMe`), which comes off what they owe. Each expense is divided between you ("me") and the people on the trip.
  *  - Debts are kept in the trip's home currency (what friends pay you back in). Every foreign expense keeps its OWN rate,
  *    so a debt never drifts when the exchange rate moves. In order: what your card really charged, a rate you typed,
  *    the trip's cash rate (cash only), the reference rate saved on the day of the expense. No rate = not converted, and said so.
@@ -36,6 +36,7 @@ export interface SplitExpense {
   skipMine?: boolean        // do not count your share as spending (for example the cash withdrawal already counts); with `cash` set, only the cash part is left out
   cash?: number             // the part of `amount` paid in cash when a card paid the rest (method is then 'card'; `charged` and `txnId` are about the card part)
   paidBy?: string           // a friend paid this one: kept as a record, never counted anywhere or sent to anyone
+  forMe?: number            // with paidBy: your part of it, in `currency`. It comes off what that friend owes you and counts as your spending
 }
 export interface SplitPayment { id: string; kind: 'payment'; at: number; tripId: string; personId: string; date: string; amount: number; currency: string; method: 'etransfer' | 'cash' | 'other'; rate?: number; txnId?: string
   auto?: boolean }   // recorded by itself from an e-Transfer that arrived
@@ -129,6 +130,14 @@ export function homeTotal(e: SplitExpense, trip: Pick<SplitTrip, 'home' | 'cashR
   return { total, cash: c, rate: total / all, from: byCard ? card![1] : cash![1] }
 }
 
+/** Your part of what a friend paid, in home cents; null when there is none or no rate is known. */
+export function coveredHome(e: SplitExpense, trip: Pick<SplitTrip, 'home' | 'cashRates'>): number | null {
+  const t = e.paidBy && e.forMe ? homeTotal(e, trip) : null
+  return t ? Math.round(t.total * Math.min(1, cents(e.forMe!) / cents(e.amount))) : null
+}
+/** What one friend paid for you, oldest first. */
+export const coveredBy = (s: Splits, tripId: string, id: string): SplitExpense[] => expensesOf(s, tripId).reverse().filter(e => e.paidBy === id && !!e.forMe)
+
 /** Each person's part in home cents; null when there is no rate or the split does not add up. */
 export function homeShares(e: SplitExpense, trip: Pick<SplitTrip, 'home' | 'cashRates'>): Record<string, number> | null {
   const native = nativeShares(e), t = homeTotal(e, trip)
@@ -150,7 +159,8 @@ export interface PersonBalance {
   person: SplitPerson
   owed: number          // home cents: their share of everything that has a rate
   paid: number          // home cents they gave back
-  balance: number       // owed - paid: positive = they owe you, negative = you owe them
+  covered: number       // home cents they paid for you
+  balance: number       // owed - paid - covered: positive = they owe you, negative = you owe them
   parts: Part[]         // what the debt is made of, before repayments
   noRate: Record<string, number>   // native cents that could not be converted yet, by currency
 }
@@ -158,10 +168,14 @@ export interface TripTotals { total: number; mine: number; owed: number; paid: n
 
 /** Everything the Split page shows for one trip. Amounts are in cents. */
 export function tripTotals(s: Splits, trip: SplitTrip): TripTotals {
-  const by = new Map<string, PersonBalance>(trip.people.map(p => [p.id, { person: p, owed: 0, paid: 0, balance: 0, parts: [], noRate: {} }]))
+  const by = new Map<string, PersonBalance>(trip.people.map(p => [p.id, { person: p, owed: 0, paid: 0, covered: 0, balance: 0, parts: [], noRate: {} }]))
   const out: TripTotals = { total: 0, mine: 0, owed: 0, paid: 0, outstanding: 0, credit: 0, people: [], needRate: [], broken: [] }
   for (const e of expensesOf(s, trip.id)) {
-    if (e.paidBy) continue
+    if (e.paidBy) {
+      const c = coveredHome(e, trip), b = by.get(e.paidBy)
+      if (c !== null && b) b.covered += c; else if (e.forMe && c === null) out.needRate.push(e)
+      continue
+    }
     const native = nativeShares(e)
     if (!native) { out.broken.push(e); continue }
     const t = homeTotal(e, trip)
@@ -185,7 +199,7 @@ export function tripTotals(s: Splits, trip: SplitTrip): TripTotals {
   }
   for (const p of paymentsOf(s, trip.id)) { const b = by.get(p.personId); if (b) b.paid += paymentHome(p, trip.home) ?? 0 }
   for (const b of by.values()) {
-    b.balance = b.owed - b.paid
+    b.balance = b.owed - b.paid - b.covered
     out.owed += b.owed; out.paid += b.paid
     if (b.balance > 0) out.outstanding += b.balance; else out.credit -= b.balance
   }
@@ -261,7 +275,7 @@ function mineOf(e: SplitExpense, trip: SplitTrip) {
  *  - a transaction you split counts at your share
  *  - a split expense with no transaction (cash, a card that is not connected) adds a row for your share
  *  - one paid partly in cash is counted in two rows: the card part on its transaction, the cash part on its own
- *  - what a friend paid is only a record and changes nothing
+ *  - what a friend paid is only a record and changes nothing, except the part that was for you: that is your spending
  *  - a deposit linked to a repayment is left out (only the part above the repayment still counts)
  * Rows Splitwise already handles are not touched.
  */
@@ -274,8 +288,13 @@ export function applySplits(txns: Txn[], s: Splits | undefined): Txn[] {
   const rows: Txn[] = []
   for (const r of recs) {
     if (r.kind === 'payment') { if (r.txnId && trips.has(r.tripId)) paid.set(r.txnId, (paid.get(r.txnId) ?? 0) + cents(r.amount)) }
-    if (r.kind !== 'expense' || r.paidBy) continue
+    if (r.kind !== 'expense') continue
     const trip = trips.get(r.tripId), native = nativeShares(r)
+    if (r.paidBy) {
+      const c = trip && r.forMe ? coveredHome(r, trip) ?? cents(r.forMe) : 0
+      if (c) rows.push({ id: `split:${r.id}`, date: r.date, description: r.description, amount: -c / 100, category: r.category, source: 'Split', account: 'Paid by a friend (split)', currency: coveredHome(r, trip!) === null ? r.currency : trip!.home })
+      continue
+    }
     if (!trip || !native) continue
     const linked = !!r.txnId && have.has(r.txnId)
     if (linked) byTxn.set(r.txnId!, r)
@@ -348,7 +367,7 @@ function cleanRec(x: unknown): SplitRec | null {
   if (!split) return null
   return { ...base, kind: 'expense', description: text(x.description, 120), method: x.method === 'cash' ? 'cash' : 'card', category: text(x.category, 200) || 'Other', split,
     ...(pos(x.charged) ? { charged: x.charged } : {}), ...(pos(x.refRate) ? { refRate: x.refRate } : {}), ...(x.hasImage === true ? { hasImage: true } : {}), ...(x.skipMine === true ? { skipMine: true } : {}),
-    ...(pos(x.cash) && x.cash < x.amount && x.method !== 'cash' ? { cash: x.cash } : {}), ...(id(x.paidBy) ? { paidBy: x.paidBy } : {}) }
+    ...(pos(x.cash) && x.cash < x.amount && x.method !== 'cash' ? { cash: x.cash } : {}), ...(id(x.paidBy) ? { paidBy: x.paidBy, ...(pos(x.forMe) ? { forMe: Math.min(x.forMe, x.amount) } : {}) } : {}) }
 }
 /** Accepts only well formed records of a sane size (used by the server and when reading local storage). */
 export function sanitizeSplits(v: unknown, gone: unknown): SplitSync {

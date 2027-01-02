@@ -149,14 +149,17 @@ export function createMarket({ fetchImpl = fetch, avKey, finnhubKey, now = Date.
       return parseRss(await r.text(), 40).filter(h => isRelevant(h.title, ticker, name)).slice(0, 8)
     }),
     /** Reference exchange rate from the European Central Bank via the public Frankfurter API. */
-    fx: (from: string, to: string): Promise<FxRate> => cached(`fx:${from}:${to}`, 6 * 3600e3, async () => {
-      const r = await fetchImpl(`https://api.frankfurter.dev/v1/latest?base=${from}&symbols=${to}`, { headers: { 'user-agent': 'SpendLens/1.0 (personal finance app)' } })
-      if (!r.ok) throw new Error(`Exchange-rate service unavailable (${r.status})`)
-      const j: any = await r.json()
-      const rate = j?.rates?.[to]
-      if (!(rate > 0)) throw new Error(`No rate for ${from} → ${to}`)
-      return { rate: +rate, date: String(j.date ?? '') }
-    }),
+    fx: (from: string, to: string, date?: string): Promise<FxRate> => {
+      const day = date && date < new Date(now()).toISOString().slice(0, 10) ? date : 'latest'   // today or later has no fixed rate yet
+      return cached(day === 'latest' ? `fx:${from}:${to}` : `fx:${from}:${to}:${day}`, 6 * 3600e3, async () => {
+        const r = await fetchImpl(`https://api.frankfurter.dev/v1/${day}?base=${from}&symbols=${to}`, { headers: { 'user-agent': 'SpendLens/1.0 (personal finance app)' } })
+        if (!r.ok) throw new Error(`Exchange-rate service unavailable (${r.status})`)
+        const j: any = await r.json()
+        const rate = j?.rates?.[to]
+        if (!(rate > 0)) throw new Error(`No rate for ${from} → ${to}`)
+        return { rate: +rate, date: String(j.date ?? '') }
+      })
+    },
     history: (ticker: string, mic?: string | null): Promise<HistoryResult> => {
       if (!avKey) return Promise.resolve({ available: false, reason: 'no_key' })
       const symbol = avSymbol(ticker, mic)

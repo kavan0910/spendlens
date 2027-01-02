@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { applySettings, extractSettings, settingsApi, type Settings } from './settingsSync'
+import { applySettings, extractSettings, settingsApi, stable, type Settings } from './settingsSync'
 import type { Persisted } from './store'
 
 /**
@@ -17,7 +17,7 @@ export function useSettingsSync(state: Persisted, setState: (f: (s: Persisted) =
     settingsApi.merge(extractSettings(state)).then(r => {
       if (dead) return
       remote.current = r.settings
-      last.current = JSON.stringify(r.settings)
+      last.current = stable(r.settings)
       setState(s => applySettings(s, r.settings))
       setReady(true)
     }).catch(() => { /* offline or no server: everything keeps working locally */ })
@@ -25,13 +25,17 @@ export function useSettingsSync(state: Persisted, setState: (f: (s: Persisted) =
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, ready])
 
-  const current = useMemo(() => JSON.stringify(extractSettings(state)), [state.rules, state.customCategories, state.fx, state.netDeposits, state.currency, state.txns, state.removedManual, state.bills, state.billsGone, state.goals]) // eslint-disable-line react-hooks/exhaustive-deps
+  const current = useMemo(() => stable(extractSettings(state)), [state.rules, state.customCategories, state.fx, state.netDeposits, state.currency, state.txns, state.removedManual, state.bills, state.billsGone, state.goals, state.splits, state.splitsGone]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!ready || current === last.current) return
     const t = setTimeout(() => {
       const mine = JSON.parse(current) as Settings
-      settingsApi.replace(mine).then(r => { remote.current = r.settings; last.current = JSON.stringify(r.settings) }).catch(() => { /* will retry on the next change */ })
+      settingsApi.replace(mine).then(r => {
+        remote.current = r.settings; last.current = stable(r.settings)
+        // the server may have added what another device saved meanwhile; take it in, unless you have edited again since (that edit is sent next)
+        if (currentRef.current === current) setState(s => applySettings(s, r.settings))
+      }).catch(() => { /* will retry on the next change */ })
     }, 800)
     return () => clearTimeout(t)
   }, [current, ready])
@@ -46,7 +50,7 @@ export function useSettingsSync(state: Persisted, setState: (f: (s: Persisted) =
       settingsApi.get().then(r => {
         if (!r.settings || currentRef.current !== last.current) return
         remote.current = r.settings
-        last.current = JSON.stringify(r.settings)
+        last.current = stable(r.settings)
         setState(s => applySettings(s, r.settings!))
       }).catch(() => { /* offline: try again next time */ })
     }

@@ -204,8 +204,8 @@ export async function* streamChat(apiKey: string, context: string, messages: Msg
 }
 
 const BILL_PROMPT = `This is a photo or scan of a bill, receipt or invoice. List every purchased line item.
-Reply with JSON only: {"merchant": string, "date": "YYYY-MM-DD" or "", "currency": 3-letter code or "", "items": [{"name": string, "qty": number, "price": number}], "tax": number, "total": number}.
-Rules: "price" is the total charged for that line (qty x unit price), as printed. Use the item's readable name (expand obvious abbreviations, keep brand names). Do not list tax, tip, subtotal, discounts or payment lines as items. Use 0 for anything not printed. If this is not a bill, return {"items": []}.`
+Reply with JSON only: {"merchant": string, "date": "YYYY-MM-DD" or "", "currency": 3-letter code or "", "items": [{"name": string, "qty": number, "price": number, "taxed": boolean}], "tax": number, "tip": number, "discount": number, "total": number}.
+Rules: "price" is the total charged for that line (qty x unit price), as printed. Use the item's readable name (expand obvious abbreviations, keep brand names). Do not list tax, tip, subtotal, discounts or payment lines as items. "taxed" is false only when the bill marks the line as tax free (for example a missing tax letter that other lines have, or "N"/"NT"/"Z"); otherwise true. "tax" is the sum of all sales tax lines (GST, HST, PST, QST, state and local). "tip" includes service charges and gratuity; "discount" is the total of coupons and discounts not already taken off the line prices, as a positive number. "total" is the final amount paid. Use 0 for anything not printed. If this is not a bill, return {"items": []}.`
 
 /** Reads a bill image/PDF with Gemini vision and returns the raw JSON text. */
 export async function readBill(apiKey: string, mime: string, base64: string, signal?: AbortSignal): Promise<string> {

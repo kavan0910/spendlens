@@ -40,6 +40,8 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 export const bank = {
   status: () => call<BankStatus>('GET', '/status'),
   transactions: () => call<{ items: BankItem[]; txns: ServerTxn[]; splitwise?: SwPayload }>('GET', '/transactions'),
+  splitEmailReady: () => call<{ configured: boolean }>('GET', '/split/email'),
+  splitEmail: (m: { to: string; subject: string; text: string; replyTo?: string; fromName?: string }) => call<{ ok: true }>('POST', '/split/email', m),
   /** refresh: also ask the banks to fetch from the bank right now (manual Sync only: Plaid bills it per call). */
   sync: (itemId?: string, refresh = false) => call<{ items: BankItem[]; refreshing?: boolean }>('POST', '/sync', { ...(itemId ? { itemId } : {}), ...(refresh ? { refresh: true } : {}) }),
   reconnect: (itemId: string) => call<{ autoReconnect: AutoReconnect }>('POST', '/reconnect', { itemId }),
@@ -233,6 +235,6 @@ export const invest = {
   settingsMerge: (settings: unknown) => call<{ settings: import('./settingsSync').Settings; updatedAt: number }>('POST', '/settings', { settings, mode: 'merge', prefer: 'server' }),
   settingsReplace: (settings: unknown) => call<{ settings: import('./settingsSync').Settings; updatedAt: number }>('POST', '/settings', { settings, mode: 'replace' }),
   quotes: (items: string[]) => call<QuotesPayload>('GET', `/market/quotes?items=${encodeURIComponent(items.join(','))}`),
-  fx: (from: string, to: string) => call<{ rate: number; date: string }>('GET', `/market/fx?from=${from}&to=${to}`),
+  fx: (from: string, to: string, date?: string) => call<{ rate: number; date: string }>('GET', `/market/fx?from=${from}&to=${to}${date ? `&date=${date}` : ''}`),
   history: (ticker: string, mic?: string | null) => call<HistoryResponse>('GET', `/market/history?t=${encodeURIComponent(ticker)}${mic ? `&mic=${encodeURIComponent(mic)}` : ''}`),
 }

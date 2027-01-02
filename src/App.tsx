@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { AirplaneTilt, CheckCircle, ChartLineUp, ChartPieSlice, Target, Couch as CouchIcon, GearSix, House, ListBullets, Receipt, Robot, SquaresFour, Storefront, X } from '@phosphor-icons/react'
+import { AirplaneTilt, CheckCircle, ChartLineUp, ChartPieSlice, Target, Couch as CouchIcon, GearSix, House, ListBullets, Receipt, Robot, SquaresFour, Storefront, UsersThree, X } from '@phosphor-icons/react'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { ArrowDownRight, ArrowUpRight, DownloadSimple as Download, Bank as Landmark, LinkSimple as Link2, ArrowsClockwise as RefreshCw, Lightbulb, ChatCircle as MessageCircle, PiggyBank, Printer, Repeat, ShieldCheck, Sparkle as Sparkles, Trash as Trash2, TrendDown as TrendingDown, TrendUp as TrendingUp, UploadSimple as Upload, Wallet, WarningCircle } from '@phosphor-icons/react'
 import Accounts from './Accounts'
@@ -11,6 +11,8 @@ import Admin from './Admin'
 import Trading from './Trading'
 import Couch from './Couch'
 import Trips, { hasTrips } from './TripsSlot'
+import Split from './Split'
+import { ME, applySplits, homeShares, nativeShares, type SplitExpense, type SplitRec, type Splits } from './lib/split'
 import Landing from './Landing'
 import { ThemeToggle } from './Theme'
 import { PrivacyToggle } from './Privacy'
@@ -36,6 +38,8 @@ import { CURRENCIES, money, usePersisted } from './lib/store'
 import { AddTxn } from './AddTxn'
 import type { ImportReport, Txn } from './lib/types'
 
+const NO_SPLITS: Splits = {}
+
 export default function App() {
   const [state, setState] = usePersisted()
   const [hidden, setHidden] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('spendlens:hidden-notices') || '[]') } catch { return [] } })
@@ -58,7 +62,7 @@ export default function App() {
   const routeOf = () => (location.hash.startsWith('#/') ? location.hash.slice(2).replace(/\/$/, '') : '')
   const [route, setRoute] = useState(routeOf)
   useEffect(() => { const f = () => { setRoute(routeOf()); scrollTo(0, 0) }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f) }, [])
-  const [view, setView] = useState<View>(() => (location.hash === '#investments' ? 'investments' : location.hash.startsWith('#markets') ? 'markets' : location.hash.startsWith('#trading') ? 'trading' : location.hash.startsWith('#couch') ? 'couch' : location.hash.startsWith('#trips') ? 'trips' : location.hash === '#admin' ? 'admin' : 'spending'))
+  const [view, setView] = useState<View>(() => (location.hash === '#investments' ? 'investments' : location.hash.startsWith('#markets') ? 'markets' : location.hash.startsWith('#trading') ? 'trading' : location.hash.startsWith('#couch') ? 'couch' : location.hash.startsWith('#trips') ? 'trips' : location.hash === '#admin' ? 'admin' : location.hash === '#split' ? 'split' : 'spending'))
   const [acct, setAcct] = useState('all')
   const [tab, setTab] = useState<Section>('overview')
   const subs = useSlide<HTMLDivElement>('x')
@@ -73,6 +77,19 @@ export default function App() {
     if (b) { next[id] = { ...b, at: Date.now() }; delete gone[id] } else { delete next[id]; gone[id] = Date.now() }
     return { ...s, bills: next, billsGone: gone }
   })
+  const splits = state.splits ?? NO_SPLITS
+  // what the dashboard counts: split bills at your share. Derived rows are never saved back into state.txns
+  const counted = useMemo(() => applySplits(txns, state.splits), [txns, state.splits])
+  // split records sync like bills: each is dated, and a deletion leaves a dated marker
+  const saveSplits = (put: SplitRec[], del: string[]) => setState(s => {
+    const next = { ...(s.splits ?? {}) }, gone = { ...(s.splitsGone ?? {}) }, at = Date.now()
+    for (const r of put) { next[r.id] = { ...r, at }; delete gone[r.id] }
+    for (const id of del) { delete next[id]; gone[id] = at }
+    return { ...s, splits: next, splitsGone: gone }
+  })
+  const [splitAsk, setSplitAsk] = useState<{ txn?: Txn; expense?: string }>({})
+  // keyed by the transaction (or derived row) each split expense shows up as
+  const splitOf = useMemo(() => new Map(Object.values(splits).flatMap((r): [string, SplitExpense][] => (r.kind === 'expense' && splits[r.tripId] ? [[`split:${r.id}`, r], ...(r.txnId ? [[r.txnId, r] as [string, SplitExpense]] : [])] : []))), [splits])
   const fileRef = useRef<HTMLInputElement>(null)
   usePrivacy() // re-render every figure when privacy mode flips
   // Shift+H hides or shows every amount (ignored while typing)
@@ -161,8 +178,9 @@ export default function App() {
   // (they're redundant, and the dashboard should only show data from the accounts themselves).
   useEffect(() => {
     if (!bank.available || !bank.items.length || state.purgedUploads) return
-    const stale = state.txns.filter(t => !t.id.startsWith('bank:')).length
-    setState(s => ({ ...s, txns: s.txns.filter(t => t.id.startsWith('bank:')), imports: [], purgedUploads: true }))
+    const keep = (t: Txn) => t.id.startsWith('bank:') || t.id.startsWith('manual:')   // hand-added ones are not from a file
+    const stale = state.txns.filter(t => !keep(t)).length
+    setState(s => ({ ...s, txns: s.txns.filter(keep), imports: [], purgedUploads: true }))
     if (stale) { say(`Removed ${stale} transactions from uploaded files. Showing connected accounts only.`); bank.refresh() }   // refresh re-adds anything that had been skipped as a duplicate of an upload
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bank.available, bank.items.length, state.purgedUploads])
@@ -174,10 +192,10 @@ export default function App() {
   }, [txns.length, loadSample])
 
   // analytics never see transfers: they would double count money moving between your own accounts
-  const fxRes = useMemo(() => applyFx(txns, home, rates, currency), [txns, home, rates, currency])
+  const fxRes = useMemo(() => applyFx(counted, home, rates, currency), [counted, home, rates, currency])
   // fetch reference (ECB) rates for the display currency and for every foreign currency in the data; your own rates win
   const rateBusy = useRef(new Set<string>())
-  const foreignKey = useMemo(() => [...new Set(txns.map(t => t.currency).filter((c): c is string => !!c && c !== home))].sort().join(','), [txns, home])
+  const foreignKey = useMemo(() => [...new Set(counted.map(t => t.currency).filter((c): c is string => !!c && c !== home))].sort().join(','), [counted, home])
   useEffect(() => {
     const need = new Set(foreignKey ? foreignKey.split(',') : [])
     if (wanted !== home) need.add(wanted)
@@ -195,15 +213,15 @@ export default function App() {
   // connected institutions that start at different dates make income-vs-spending comparisons misleading
   const coverage = useMemo(() => {
     const m = new Map<string, { start: string; n: number }>()
-    for (const t of txns) if (t.id.startsWith('bank:')) { const e = m.get(t.source) ?? { start: t.date, n: 0 }; if (t.date < e.start) e.start = t.date; e.n++; m.set(t.source, e) }
+    for (const t of counted) if (t.id.startsWith('bank:')) { const e = m.get(t.source) ?? { start: t.date, n: 0 }; if (t.date < e.start) e.start = t.date; e.n++; m.set(t.source, e) }
     const all = [...m].filter(([, v]) => v.n >= 3)
     if (all.length < 2) return null
     const starts = all.map(([, v]) => v.start).sort()
     const gap = (+new Date(starts[starts.length - 1]) - +new Date(starts[0])) / 864e5
     return gap > 31 ? { from: starts[starts.length - 1], late: all.filter(([, v]) => v.start === starts[starts.length - 1]).map(([k]) => k) } : null
-  }, [txns])
+  }, [counted])
   const since = fromCommon && coverage ? coverage.from : ''
-  const transfers = useMemo(() => txns.filter(isTransfer), [txns])
+  const transfers = useMemo(() => counted.filter(isTransfer), [counted])
   const baseS = useMemo(() => (since ? base.filter(t => t.date >= since) : base), [base, since])
   const months = useMemo(() => monthly(baseS), [baseS])
   // The period opens on the current month (or the latest month with data); "All time" is one tap away.
@@ -217,7 +235,7 @@ export default function App() {
     box.scrollTo({ left: Math.max(0, left), behavior: monthsShown.current ? 'smooth' : 'auto' })
     monthsShown.current = true
   }, [month, months.length]) // eslint-disable-line react-hooks/exhaustive-deps
-  const acctNames = useMemo(() => [...new Set(txns.map(acctOf))].sort(), [txns])
+  const acctNames = useMemo(() => [...new Set(counted.map(acctOf))].sort(), [counted])
   const inMonth = (t: Txn) => (month === 'all' || monthOf(t.date) === month) && (acct === 'all' || acctOf(t) === acct) && (!since || t.date >= since)
   // what each category usually costs in a full month, so this period has something to be compared with
   const catAvg = useMemo(() => {
@@ -231,7 +249,7 @@ export default function App() {
   const seen = useRef<Set<string> | null>(null)
   const [fresh, setFresh] = useState<Set<string>>(new Set())
   useEffect(() => {
-    const ids = txns.map(t => t.id)
+    const ids = counted.map(t => t.id)
     if (!seen.current) { if (ids.length) seen.current = new Set(ids); return }
     const add = ids.filter(id => !seen.current!.has(id))
     if (!add.length) return
@@ -239,8 +257,8 @@ export default function App() {
     setFresh(new Set(add))
     const t = setTimeout(() => setFresh(new Set()), 2600)
     return () => clearTimeout(t)
-  }, [txns])
-  const scopedAll = useMemo(() => txns.filter(inMonth), [txns, month, acct, since]) // eslint-disable-line
+  }, [counted])
+  const scopedAll = useMemo(() => counted.filter(inMonth), [counted, month, acct, since]) // eslint-disable-line
   const scoped = useMemo(() => base.filter(inMonth), [base, month, acct, since]) // eslint-disable-line
 
   const recat = (t: Txn, cat: string) => {
@@ -250,6 +268,8 @@ export default function App() {
       rules: { ...s.rules, [key]: cat },
       txns: s.txns.map(x => merchantOf(x.description) === key && Math.sign(x.amount) === Math.sign(t.amount) ? { ...x, category: cat, manual: true } : x),
     }))
+    // derived split rows take their category from the expense, so it changes with them
+    if (t.amount < 0) saveSplits(Object.values(splits).filter((r): r is SplitExpense => r.kind === 'expense' && (`split:${r.id}` === t.id || r.txnId === t.id || merchantOf(r.description) === key)).map(r => ({ ...r, category: cat })), [])
     say(`All “${key}” transactions → ${cat}`)
   }
 
@@ -282,8 +302,22 @@ export default function App() {
     if (id) setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
     else if (t !== tab) scrollTo({ top: 0 })
   }
-  const switchView = (v: View) => { fade(() => setView(v)); scrollTo({ top: 0 }); history.replaceState(null, '', v === 'spending' ? location.pathname + location.search : `#${v}`) }
+  const switchView = (v: View) => { setSplitAsk({}); fade(() => setView(v)); scrollTo({ top: 0 }); history.replaceState(null, '', v === 'spending' ? location.pathname + location.search : `#${v}`) }
   const setCurrency = (c: string) => setState(s => ({ ...s, currency: c }))
+  // the Split tab needs the bank server like the other pages, so without it there is nothing to offer
+  const splitCell = bank.available ? (t: Txn) => {
+    const go = (ask: { txn?: Txn; expense?: string }) => { switchView('split'); setSplitAsk(ask) }
+    const e = splitOf.get(t.id)
+    if (e) {
+      const trip = splits[e.tripId]
+      if (trip?.kind !== 'trip') return null
+      const shares = homeShares(e, trip)
+      return <button type="button" className="tag mini split-tag noprint" onClick={() => go({ expense: e.id })}>Your share of {money(shares ? trip.home : e.currency).full(((shares ?? nativeShares(e))?.[ME] ?? 0) / 100)}</button>
+    }
+    if (t.amount >= 0 || t.pending || t.covered || t.id.startsWith('split:') || t.id.startsWith('sw:')) return null
+    // the raw transaction: the row may be converted or reduced
+    return <button type="button" className="tag mini split-tag noprint" aria-label={`Split ${t.description}`} onClick={() => go({ txn: txns.find(x => x.id === t.id) })}><UsersThree size={12} /> Split</button>
+  } : undefined
 
   const tabs = bank.available ? (
     <>
@@ -310,11 +344,11 @@ export default function App() {
     )
   }
 
-  if ((view === 'markets' || view === 'trading' || view === 'couch' || view === 'trips' || view === 'admin') && bank.available) {
+  if ((view === 'markets' || view === 'trading' || view === 'couch' || view === 'trips' || view === 'admin' || view === 'split') && bank.available) {
     return (
       <div className="wrap">
         <Header currency={wanted} setCurrency={setCurrency} tabs={tabs}>{navButtons}</Header>
-        <main id="main">{view === 'admin' ? <Admin /> : view === 'trading' ? <Trading base={home} /> : view === 'couch' ? <Couch /> : view === 'trips' ? <Trips apiKey={apiKey} onOpenChat={() => setChat(true)} /> : <Markets />}</main>
+        <main id="main">{view === 'split' ? <Split splits={splits} txns={txns} home={home} apiKey={apiKey} onSave={saveSplits} prefillTxn={splitAsk.txn} openExpense={splitAsk.expense} onTaken={() => setSplitAsk({})} say={say} /> : view === 'admin' ? <Admin /> : view === 'trading' ? <Trading base={home} /> : view === 'couch' ? <Couch /> : view === 'trips' ? <Trips apiKey={apiKey} onOpenChat={() => setChat(true)} /> : <Markets />}</main>
         <Footer />
         {toast && <div className="toast">{toast}</div>}
         <Accounts open={accounts} onClose={() => { setAccounts(false); bank.clearSignin() }} bank={bank} fmt={$.full} txns={txns} swCsv={state.swCsv ?? null} onSwCsv={setSwCsv} />
@@ -808,7 +842,7 @@ export default function App() {
               <div className="sub">Change a category and every matching merchant updates, and it is remembered for future uploads.</div></div>
             <AddTxn home={home} accounts={[...new Set(bank.items.flatMap(i => i.accounts.map(a => accountLabel(i, a.id))))]} onAdd={t => { setState(s => ({ ...s, txns: [t, ...s.txns] })); setMonth(t.date.slice(0, 7)); say('Transaction added') }} />
           </div>
-          <Table onRemove={t => { setState(s => ({ ...s, txns: s.txns.filter(x => x.id !== t.id), removedManual: [...new Set([...(s.removedManual ?? []), t.id])] })); say('Transaction removed') }} txns={scopedAll} fmt={$.full} currency={currency} home={home} rates={rates} onCat={recat} bills={bills} onBill={setBillFor} />
+          <Table onRemove={t => { setState(s => ({ ...s, txns: s.txns.filter(x => x.id !== t.id), removedManual: [...new Set([...(s.removedManual ?? []), t.id])] })); say('Transaction removed') }} txns={scopedAll} fmt={$.full} currency={currency} home={home} rates={rates} onCat={recat} bills={bills} onBill={t => setBillFor(txns.find(x => x.id === t.id) ?? t)} splitCell={splitCell} />
         </div>
 
         <div className="card c12" id="quality">
@@ -867,9 +901,10 @@ const SECTIONS: { id: Section; label: string }[] = [
   { id: 'transactions', label: 'Transactions' },
 ]
 
-type View = 'spending' | 'investments' | 'markets' | 'trading' | 'couch' | 'trips' | 'admin'
+type View = 'spending' | 'split' | 'investments' | 'markets' | 'trading' | 'couch' | 'trips' | 'admin'
 const SIDE_ITEMS = ([
-  { id: 'spending', label: 'Spending', icon: <House size={18} /> },
+  { id: 'spending', label: 'Spending', short: 'Spend', icon: <House size={18} /> },
+  { id: 'split', label: 'Split', icon: <UsersThree size={18} /> },
   { id: 'investments', label: 'Investments', short: 'Invest', icon: <ChartLineUp size={18} /> },
   { id: 'markets', label: 'Markets', icon: <Storefront size={18} /> },
   { id: 'trading', label: 'Trading', icon: <Robot size={18} /> },
@@ -1213,7 +1248,7 @@ function Heat({ txns, fmt, month }: { txns: Txn[]; fmt: (n: number) => string; m
   return <div className="heat">{cells}</div>
 }
 
-function Table({ txns, fmt, currency, home, rates, onCat, bills, onBill, onRemove }: { txns: Txn[]; fmt: (n: number) => string; currency: string; home: string; rates: Record<string, number>; onCat: (t: Txn, c: string) => void; bills: Record<string, Bill>; onBill: (t: Txn) => void; onRemove?: (t: Txn) => void }) {
+function Table({ txns, fmt, currency, home, rates, onCat, bills, onBill, onRemove, splitCell }: { splitCell?: (t: Txn) => React.ReactNode; txns: Txn[]; fmt: (n: number) => string; currency: string; home: string; rates: Record<string, number>; onCat: (t: Txn, c: string) => void; bills: Record<string, Bill>; onBill: (t: Txn) => void; onRemove?: (t: Txn) => void }) {
   const [q, setQ] = useState('')
   const [cat, setCat] = useState('')
   const [limit, setLimit] = useState(30)
@@ -1234,7 +1269,7 @@ function Table({ txns, fmt, currency, home, rates, onCat, bills, onBill, onRemov
         <tbody>{rows.slice(0, limit).map(t => (
           <tr key={t.id} className={`${isTransfer(t) ? 'dim' : ''}${(t.currency || home) !== home ? ' fx-row' : ''}`}>
             <td className="muted num" style={{ whiteSpace: 'nowrap' }}>{t.date}</td>
-            <td>{t.description}{t.account && <span className="acct-tag">{t.account}</span>}{t.pending && <span className="tag mini warn">pending</span>}{t.id.startsWith('manual:') && <><span className="tag mini">added by hand</span>{onRemove && <button type="button" className="icon rm-hand noprint" aria-label="Delete this transaction" title="Delete this transaction" onClick={() => { if (confirm(`Delete "${t.description}"?`)) onRemove(t) }}><Trash2 size={14} /></button>}</>}{isTransfer(t) && <span className="tag mini" title={t.covered ? 'You split this on Splitwise. Your share is counted on the Splitwise row instead.' : t.cardPaid ? 'This card is connected, so its purchases are counted instead of this bill payment.' : undefined}>{t.covered ? 'split · see Splitwise' : t.cardPaid ? 'card connected · purchases counted' : 'excluded'}</span>}{isRefund(t) && <span className="tag mini ok">refund</span>}{(t.currency || home) !== home && <span className="tag mini warn" title={`Paid in ${t.currency}, not your home currency (${home})${rates[t.currency!] > 0 ? `. Converted at 1 ${t.currency} = ${+rates[t.currency!].toFixed(4)} ${home}` : '. No exchange rate yet, so it is left out of totals'}`}>{t.currency} · foreign</span>}</td>
+            <td>{t.description}{t.account && <span className="acct-tag">{t.account}</span>}{t.pending && <span className="tag mini warn">pending</span>}{splitCell?.(t)}{t.id.startsWith('manual:') && <><span className="tag mini">added by hand</span>{onRemove && <button type="button" className="icon rm-hand noprint" aria-label="Delete this transaction" title="Delete this transaction" onClick={() => { if (confirm(`Delete "${t.description}"?`)) onRemove(t) }}><Trash2 size={14} /></button>}</>}{isTransfer(t) && <span className="tag mini" title={t.covered === 'split' ? 'Handled in the Split tab: a repayment, or a purchase that was all for friends.' : t.covered ? 'You split this on Splitwise. Your share is counted on the Splitwise row instead.' : t.cardPaid ? 'This card is connected, so its purchases are counted instead of this bill payment.' : undefined}>{t.covered === 'split' ? 'split · not counted' : t.covered ? 'split · see Splitwise' : t.cardPaid ? 'card connected · purchases counted' : 'excluded'}</span>}{isRefund(t) && <span className="tag mini ok">refund</span>}{(t.currency || home) !== home && <span className="tag mini warn" title={`Paid in ${t.currency}, not your home currency (${home})${rates[t.currency!] > 0 ? `. Converted at 1 ${t.currency} = ${+rates[t.currency!].toFixed(4)} ${home}` : '. No exchange rate yet, so it is left out of totals'}`}>{t.currency} · foreign</span>}</td>
             <td><select aria-label={`Category for ${merchantOf(t.description) || t.description}`} value={t.category} onChange={e => onCat(t, e.target.value)} style={{ borderColor: catColor(t.category), color: catColor(t.category) }}>
               {CATEGORIES.map(c => <option key={c.name} style={{ color: 'initial' }}>{c.name}</option>)}</select></td>
             <td className={`r num ${t.amount > 0 ? 'up' : ''}`}>{(() => {
@@ -1246,6 +1281,7 @@ function Table({ txns, fmt, currency, home, rates, onCat, bills, onBill, onRemov
               </>
             })()}</td>
             <td className="noprint bill-cell">{(() => { const b = bills[t.id]; const m = b && q && !t.description.toLowerCase().includes(q.toLowerCase()) ? b.items.find(i => i.name.toLowerCase().includes(q.toLowerCase())) : undefined
+              if (t.id.startsWith('split:')) return null
               return <button className={`icon${b ? ' has-bill' : ''}`} onClick={() => onBill(t)} aria-label={b ? `View bill (${b.items.length} items)` : 'Attach a bill'} title={m ? `On the bill: ${m.name}` : b ? `${b.items.length} item${b.items.length === 1 ? '' : 's'} on the bill` : 'Attach a bill'}><Receipt size={16} weight={b ? 'fill' : 'regular'} /></button> })()}</td>
           </tr>))}</tbody>
       </table></div>

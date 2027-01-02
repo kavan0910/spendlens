@@ -40,7 +40,7 @@ own accounts are excluded so nothing is counted twice, and you can filter the wh
 which require a publicly reachable server (not implemented). No keys yet? **Accounts** has a clearly labelled *simulated*
 demo bank and card to try the flow.
 
-Limits: no currency conversion (mixed-currency accounts are summed as-is); if you upload a statement file *and* connect the
+Limits: if you upload a statement file *and* connect the
 same account, those transactions will appear twice, so use one or the other per account.
 
 ## Splitwise (optional)
@@ -60,6 +60,20 @@ How the numbers work:
 - Everything is recomputed whenever the data changes, so removing the import, an edit or a deletion puts the numbers back.
 
 Limits: the CSV shows only each person's net balance, so SpendLens assumes that when you are owed money you paid the whole bill (true for almost every expense) and an expense with a zero balance for you is treated as not yours. Several payers on one expense can make your share slightly off. There is no currency conversion (a Splitwise expense in another currency than the bank charge is not matched), and per friend balances are not shown.
+
+## Split a trip with friends
+
+For when you paid for everyone. Open **Split**, name the trip, add your friends, then add what you paid for: typed in (card or cash, in any listed currency) or picked from your transactions, several at once if they are shared the same way. Divide each one equally or by exact amounts. Each friend's card shows what they still owe you in your home currency (CAD by default), what it is made of, and a summary you can copy into a message. The **Split** button on a transaction starts from that purchase.
+
+- **Your spending is your share.** A split transaction counts at your part only. Cash and typed-in expenses add your part to your spending; turn that off if the cash withdrawal already counts.
+- **Rates.** Each foreign expense keeps its own, so a debt does not move when the exchange rate does. In order: what your card really charged, a rate you typed, the trip's cash rate (cash only), then the European Central Bank reference rate for that day. Without a rate it says so; it is never counted 1:1.
+- **Cash.** Enter it by hand. You can set one rate for all the cash in a currency on a trip.
+- **Repayments** can be full or partial, in any currency. Link the deposit you received and it is not counted as income.
+- **Groups.** Save the people you often share with under **My groups**, and start a trip from one. Changing or deleting a group never changes a trip.
+- **Bills, item by item.** Choose **By item** (or **Scan a bill**) and say who had what; an item with several people is shared equally. Tax is spread over the taxed items by price, tip and discounts over every item, so each person's total before and after tax adds up to the bill. Scanning sends the photo to Google Gemini and needs the same key as the AI chat; typing the items works without it. A linked transaction's bill has to match what you paid, and a foreign bill on a home currency charge uses what your card took.
+- **Exchange fee.** A trip can add a flat fee (CA$2.00 by default, 0 turns it off) once to each friend who owes anything in a foreign currency, to cover what you pay to exchange it. It shows as its own line.
+- **Asking to pay.** Set your name and Interac e-Transfer email under **How friends pay you**, then use **Ask to pay** on a friend: you see the exact message, can change it, and send it by email, open it in Messages (you press send there) or copy it. Sending from SpendLens needs `SMTP_HOST`, `SMTP_USER` and `SMTP_PASS` in `.env.local`; without them it opens your mail app.
+- **Limits:** you are always the one who paid. Expenses paid by someone else belong in Splitwise.
 
 ## Investments tab
 
@@ -137,7 +151,7 @@ How it stays safe: the server listens on this Mac only and refuses any request t
 (which authenticates the person). Do not use `tailscale funnel`, which makes it public; SpendLens would refuse those requests anyway.
 To allow only your own login, set `TAILSCALE_ALLOWED_USERS=you@example.com` in `.env.local`.
 
-Your rules, custom categories, exchange rates, net deposits and hand picked categories are kept on the server and follow you across
+Your rules, custom categories, exchange rates, net deposits, split trips and hand picked categories are kept on the server and follow you across
 devices. Chat history and the light or dark choice stay per device. The Mac has to be on and awake for remote access to work.
 
 Anyone who can open the page can read the Gemini key placed in `VITE_GEMINI_API_KEY` (it is built into the page), which is fine on a private network only.
@@ -164,4 +178,5 @@ Uses the Gemini API directly from the browser. Put a key in `.env.local` as `VIT
 
 Uploaded statements are parsed in the browser and stored in localStorage. If you connect accounts, the transactions are also cached
 in an encrypted file on the machine running the server. Transactions leave your machine only when you use the AI chat (sent to Google)
-or when Plaid fetches them from your bank.
+or when Plaid fetches them from your bank. A bill photo goes to Google Gemini when you scan it, and a payment request you email from Split
+goes through the mail server you configured.

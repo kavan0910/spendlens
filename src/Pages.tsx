@@ -27,7 +27,8 @@ export function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
           <h2>What leaves your computer, and only when you use it</h2>
           <ul>
             <li>Plaid receives your sign in when you connect an account, and supplies the data SpendLens reads. SpendLens never sees your bank password.</li>
-            <li>Google Gemini receives the transactions or holdings involved when you use the AI chat or the portfolio read.</li>
+            <li>Google Gemini receives the transactions or holdings involved when you use the AI chat or the portfolio read, and a bill photo when you scan it.</li>
+            <li>If you email a friend a payment request from Split, the message and their address go through the mail server you configured.</li>
             <li>Finnhub, Alpha Vantage and Google News receive ticker symbols and company names to return prices and headlines.</li>
             <li>Yahoo Finance, TradingView and TipRanks receive the ticker symbols on your Markets watchlist, to return prices, charts, analyst forecasts and rankings.</li>
             <li>If you turn on signal emails, the alert text (ticker, direction, price) goes through the mail server you configure, Gmail by default.</li>

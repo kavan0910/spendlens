@@ -57,11 +57,11 @@ export function emailHtml(m: EmailModel, receipts: EmailReceipt[] = []): string 
   const section = (title: string, body: string) => `<tr><td style="padding:28px 28px 0"><div style="font-size:18px;line-height:24px;font-weight:700;color:${INK};padding-bottom:4px">${title}</div>${body}</td></tr>`
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${esc(m.trip)}</title></head>
 <body style="margin:0;padding:0;background:#eef0ea;font-family:${SANS};color:${INK};-webkit-text-size-adjust:100%">
-<div style="display:none;max-height:0;overflow:hidden">Your share of ${esc(m.trip)} is ${esc(m.total)}.</div>
+<div style="display:none;max-height:0;overflow:hidden">You owe ${esc(m.total)} for ${esc(m.trip)}.</div>
 ${table(`<tr><td align="center" style="padding:24px 12px">${table(`
 <tr><td style="background:${GREEN};padding:30px 28px;border-radius:16px 16px 0 0;color:#ffffff">
 <div style="font-size:15px;line-height:21px;color:#d3eadf">${esc(m.trip)}</div>
-<div style="font-size:17px;line-height:24px;padding-top:14px">Hi ${esc(m.friend)}, your share is</div>
+<div style="font-size:17px;line-height:24px;padding-top:14px">Hi ${esc(m.friend)}, you owe me</div>
 <div style="font-size:42px;line-height:50px;font-weight:700;letter-spacing:-1px">${esc(m.total)}</div></td></tr>
 ${m.note ? `<tr><td style="padding:24px 28px 0;font-size:16px;line-height:24px;white-space:pre-wrap">${esc(m.note)}</td></tr>` : ''}
 ${m.payTo ? `<tr><td style="padding:24px 28px 0">${table(`<tr><td style="padding:16px 18px;background:${SOFT};border-radius:12px"><div style="font-size:14px;line-height:20px;color:${MUTED}">Send an Interac e-Transfer to</div><div style="font-size:18px;line-height:26px;font-weight:700;color:${GREEN};word-break:break-all">${esc(m.payTo)}</div></td></tr>`)}</td></tr>` : ''}

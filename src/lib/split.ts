@@ -254,7 +254,8 @@ export function applySplits(txns: Txn[], s: Splits | undefined): Txn[] {
     const e = byTxn.get(t.id)
     if (!e || t.amount >= 0) return t
     const m = mineOf(e, trips.get(e.tripId)!)
-    return m.card ? { ...t, amount: -m.card / 100, currency: m.currency } : { ...t, covered: 'split' }
+    // banks often label a prepaid card's purchases as transfers, which would drop your share from your spending
+    return m.card ? { ...t, amount: -m.card / 100, currency: m.currency, ...(t.category === 'Transfers' ? { category: e.category } : {}) } : { ...t, covered: 'split' }
   })
   return rows.length ? [...out, ...rows].sort((a, b) => b.date.localeCompare(a.date)) : out
 }

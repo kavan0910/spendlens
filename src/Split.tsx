@@ -645,7 +645,7 @@ function Seg<T extends string>({ label, value, options, onChange }: { label: str
 const blankFields = (home: string) => ({ amount: '', currency: home, method: 'card' as Method, date: today(), description: '', category: 'Travel' })
 const snapshot = (t: Txn, home: string) => ({
   amount: Math.round(Math.abs(t.amount) * 100) / 100, currency: t.currency || home, method: 'card' as Method, date: t.date,
-  description: t.description.slice(0, 120), category: t.category || 'Other',
+  description: t.description.slice(0, 120), category: isTransfer(t) ? 'Travel' : t.category || 'Other',
 })
 
 type ItemsRule = Extract<SplitRule, { mode: 'items' }>
@@ -844,7 +844,8 @@ function ExpenseForm({ trip, splits, txns, feed, edit, txn, scan, apiKey, onSave
   const draftTrip: SplitTrip = forTrip ? { ...trip, cashRates: { ...trip.cashRates, [currency]: parseRate(own) } } : trip
   const cardCharged = cross ? took!.amount : how === 'charged' ? parse(charged) : 0
 
-  const split: SplitRule = kind === 'mine' ? { mode: 'equal', among: [ME] } : kind === 'other' ? { mode: 'equal', among: [payer] } : items ? rule : mode === 'exact' && !multi
+  const split: SplitRule = kind === 'mine' ? { mode: 'equal', among: [ME] } : kind === 'other' ? { mode: 'equal', among: [ME] }   // never the payer: nothing may ever bill them for it
+     : items ? rule : mode === 'exact' && !multi
     ? { mode: 'exact', amounts: Object.fromEntries(everyone.map(id => [id, parse(exact[id] ?? '')] as const).filter(([, n]) => n !== 0)) }
     : { mode: 'equal', among: everyone.filter(id => among.includes(id)) }
   const draft: SplitExpense = {

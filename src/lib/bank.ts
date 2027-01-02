@@ -95,6 +95,8 @@ export function categoryFor(description: string, amount: number, pfc: ServerTxn[
   const rule = rules[merchantOf(description)]
   if (rule) return rule
   let guess = plaidCategory(pfc)
+  // EQ Bank names every card purchase "Merchant Transaction", and Plaid often files those under transfers: they are spending
+  if (guess === 'Transfers' && amount < 0 && /^merchant transaction\b/i.test(description)) guess = null
   if (guess === 'Credit Card Payments') guess = amount > 0 || opts.credit || /\bcard load\b/i.test(description) ? 'Transfers' : guess
   if (guess === 'Credit Card Payments') return guess
   if (guess === 'Transfers' && !/e-?transfer/i.test(description) && !REMITTANCE.test(description)) return 'Transfers'

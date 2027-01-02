@@ -212,6 +212,11 @@ describe('paid partly by card, partly in cash', () => {
     expect(sum(e, [])).toEqual([['split:e', -71.5]])
     expect(sum({ ...e, skipMine: true }, [])).toEqual([['split:e', -43.5]])
   })
+  it('spending stays the same once it is matched, even when the bank calls it a transfer', () => {
+    const x = { ...e, cash: undefined }, spent = (txns: Txn[], r: SplitExpense) => summarize(applySplits(txns, { t, e: r })).spend
+    expect(spent([], x)).toBe(43.5)
+    expect(spent([{ ...row, category: 'Transfers' }], { ...x, txnId: 'bank:1' })).toBe(43.5)
+  })
   it('what a friend paid is only a record', () => {
     const r: SplitExpense = { ...e, paidBy: 'a', split: { mode: 'equal', among: ['a'] } }
     expect(tripTotals({ t, r }, t)).toMatchObject({ total: 0, mine: 0, outstanding: 0, needRate: [], broken: [] })

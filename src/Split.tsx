@@ -96,7 +96,6 @@ export default function Split({ splits, arrived, txns, bills, feed, home, apiKey
               <div className="stats">
                 <div className="stat"><span>Trip total</span><b className="num">{show(totals.total, trip.home)}</b></div>
                 <div className="stat"><span>Your share</span><b className="num">{show(totals.mine, trip.home)}</b></div>
-                {totals.fees > 0 && <div className="stat"><span>Exchange fees</span><b className="num">{show(totals.fees, trip.home)}</b></div>}
                 <div className="stat"><span>Paid back so far</span><b className="num">{show(totals.paid, trip.home)}</b></div>
               </div>
               <div className="chips-row">
@@ -248,7 +247,6 @@ function TripForm({ trip, splits, home, onSave, onDone }: { trip?: SplitTrip; sp
   const [from, setFrom] = useState('')
   const [keep, setKeep] = useState(false)
   const [groupName, setGroupName] = useState('')
-  const [feeText, setFeeText] = useState(trip ? (trip.fxFee ?? 0).toFixed(2) : '2.00')
   const [err, setErr] = useState('')
   const groups = groupsOf(splits)
   const used = (id: string) => !!trip && personInUse(splits, trip.id, id)
@@ -273,10 +271,8 @@ function TripForm({ trip, splits, home, onSave, onDone }: { trip?: SplitTrip; sp
     if (gone) return refuse(gone.id)
     const bad = contactError(people)
     if (bad) return setErr(bad)
-    const fee = parse(feeText)
-    if (fee < 0 || fee > 100 || (feeText.trim() && !Number.isFinite(Number(feeText.replace(/,/g, ''))))) return setErr('The exchange fee is a number from 0 to 100.')
     if (keep && !groupName.trim()) return setErr('Give the group a name.')
-    const rec: SplitTrip = { ...(trip ?? { id: newId('trip'), kind: 'trip', at: 0, home, createdAt: Date.now() }), name: name.trim(), people, fxFee: fee || undefined }
+    const rec: SplitTrip = { ...(trip ?? { id: newId('trip'), kind: 'trip', at: 0, home, createdAt: Date.now() }), name: name.trim(), people }
     onSave(keep ? [rec, { id: newId('group'), kind: 'group', at: 0, name: groupName.trim(), people }] : [rec], [])
     onDone(rec.id)
   }
@@ -295,8 +291,6 @@ function TripForm({ trip, splits, home, onSave, onDone }: { trip?: SplitTrip; sp
         <label className="sp-check"><input type="checkbox" checked={keep} onChange={e => setKeep(e.target.checked)} /> Save these people as a group</label>
         {keep && <div className="add-grid"><label className="wide">Group name<input type="text" autoComplete="off" maxLength={80} value={groupName} onChange={e => setGroupName(e.target.value)} /></label></div>}
       </>}
-      <div className="add-grid"><label className="wide">Exchange fee per friend ({trip?.home ?? home})<input type="text" inputMode="decimal" autoComplete="off" value={feeText} onChange={e => setFeeText(e.target.value)} /></label></div>
-      <p className="muted small">Added once to each friend who owes anything in a foreign currency, to cover what you pay to exchange it. It is shown on their request. 0 turns it off.</p>
       <p className="muted small">Friends pay you back in {trip?.home ?? home}.</p>
       {err && <p className="act-err" role="alert">{err}</p>}
       <div className="chips-row">
@@ -537,7 +531,6 @@ function Friend({ b, trip, splits, say, onRepay, onAsk }: { b: PersonBalance; tr
       </div>
       <ul className="sp-parts num">
         {b.parts.map(p => <li key={p.currency + p.method}>{show(p.native, p.currency)} {p.method}{p.currency !== trip.home && <> → {show(p.home, trip.home)}</>}</li>)}
-        {b.fee > 0 && <li>Exchange fee {show(b.fee, trip.home)}</li>}
         {b.paid > 0 && <li>Paid back {show(b.paid, trip.home)}</li>}
         {waiting.map(([c, n]) => <li key={c} className="sp-wait">{show(n, c)} waiting for a rate</li>)}
       </ul>

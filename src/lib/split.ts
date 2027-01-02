@@ -17,7 +17,6 @@ export interface SplitProfile { id: string; kind: 'profile'; at: number; name: s
 export const PROFILE = 'profile'
 export type Asked = { at: number; via: 'email' | 'message'; amount: number }   // the last time you asked someone to pay, and for how much (home cents)
 export interface SplitTrip { id: string; kind: 'trip'; at: number; name: string; home: string; people: SplitPerson[]; cashRates?: Record<string, number>; createdAt: number
-  fxFee?: number                     // home currency, added once to each friend who owes anything in a foreign currency
   asked?: Record<string, Asked> }
 /** A group you travel or eat out with often. Starting a trip from it copies the people, keeping their ids. */
 export interface SplitGroup { id: string; kind: 'group'; at: number; name: string; people: SplitPerson[] }
@@ -150,18 +149,17 @@ export interface Part { currency: string; method: Method; native: number; home: 
 export interface PersonBalance {
   person: SplitPerson
   owed: number          // home cents: their share of everything that has a rate
-  fee: number           // home cents: the trip's exchange fee, only when they owe something foreign
   paid: number          // home cents they gave back
-  balance: number       // owed + fee - paid: positive = they owe you, negative = you owe them
+  balance: number       // owed - paid: positive = they owe you, negative = you owe them
   parts: Part[]         // what the debt is made of, before repayments
   noRate: Record<string, number>   // native cents that could not be converted yet, by currency
 }
-export interface TripTotals { total: number; mine: number; owed: number; fees: number; paid: number; outstanding: number; credit: number; people: PersonBalance[]; needRate: SplitExpense[]; broken: SplitExpense[] }
+export interface TripTotals { total: number; mine: number; owed: number; paid: number; outstanding: number; credit: number; people: PersonBalance[]; needRate: SplitExpense[]; broken: SplitExpense[] }
 
 /** Everything the Split page shows for one trip. Amounts are in cents. */
 export function tripTotals(s: Splits, trip: SplitTrip): TripTotals {
-  const by = new Map<string, PersonBalance>(trip.people.map(p => [p.id, { person: p, owed: 0, fee: 0, paid: 0, balance: 0, parts: [], noRate: {} }]))
-  const out: TripTotals = { total: 0, mine: 0, owed: 0, fees: 0, paid: 0, outstanding: 0, credit: 0, people: [], needRate: [], broken: [] }
+  const by = new Map<string, PersonBalance>(trip.people.map(p => [p.id, { person: p, owed: 0, paid: 0, balance: 0, parts: [], noRate: {} }]))
+  const out: TripTotals = { total: 0, mine: 0, owed: 0, paid: 0, outstanding: 0, credit: 0, people: [], needRate: [], broken: [] }
   for (const e of expensesOf(s, trip.id)) {
     if (e.paidBy) continue
     const native = nativeShares(e)
@@ -187,9 +185,8 @@ export function tripTotals(s: Splits, trip: SplitTrip): TripTotals {
   }
   for (const p of paymentsOf(s, trip.id)) { const b = by.get(p.personId); if (b) b.paid += paymentHome(p, trip.home) ?? 0 }
   for (const b of by.values()) {
-    b.fee = trip.fxFee && b.parts.some(p => p.currency !== trip.home) ? cents(trip.fxFee) : 0
-    b.balance = b.owed + b.fee - b.paid
-    out.owed += b.owed; out.fees += b.fee; out.paid += b.paid
+    b.balance = b.owed - b.paid
+    out.owed += b.owed; out.paid += b.paid
     if (b.balance > 0) out.outstanding += b.balance; else out.credit -= b.balance
   }
   out.people = [...by.values()]
@@ -338,7 +335,7 @@ function cleanRec(x: unknown): SplitRec | null {
     if (!ccy(x.home)) return null
     const cashRates = isObj(x.cashRates) ? Object.fromEntries(Object.entries(x.cashRates).filter(([k, v]) => ccy(k) && pos(v)).slice(0, 20)) as Record<string, number> : {}
     return { id: x.id, kind: 'trip', at: x.at, name: text(x.name, 80) || 'Trip', home: x.home, people, createdAt: num(x.createdAt) ? x.createdAt : x.at, ...(Object.keys(cashRates).length ? { cashRates } : {}),
-      ...(pos(x.fxFee) && x.fxFee <= 100 ? { fxFee: x.fxFee } : {}), ...(isObj(x.asked) ? { asked: Object.fromEntries(Object.entries(x.asked).filter(([k, a]) => id(k) && isObj(a) && num(a.at) && num(a.amount)).slice(0, 50).map(([k, a]) => [k, { at: a.at, via: a.via === 'email' ? 'email' : 'message', amount: a.amount }])) } : {}) }
+      ...(isObj(x.asked) ? { asked: Object.fromEntries(Object.entries(x.asked).filter(([k, a]) => id(k) && isObj(a) && num(a.at) && num(a.amount)).slice(0, 50).map(([k, a]) => [k, { at: a.at, via: a.via === 'email' ? 'email' : 'message', amount: a.amount }])) } : {}) }
   }
   if (!id(x.tripId) || !day(x.date) || !pos(x.amount) || !ccy(x.currency)) return null
   const base = { id: x.id, at: x.at, tripId: x.tripId, date: x.date, amount: x.amount, currency: x.currency, ...(id(x.txnId) ? { txnId: x.txnId } : {}), ...(pos(x.rate) ? { rate: x.rate } : {}) }

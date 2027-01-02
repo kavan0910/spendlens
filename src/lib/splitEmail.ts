@@ -8,7 +8,6 @@ export interface EmailModel {
   trip: string; friend: string; from: string; payTo: string; total: string
   note?: string
   lines: EmailLine[]
-  fee?: string
   paid?: { label: string; amount: string }[]
 }
 /** A receipt under the breakdown. `src` is a cid: link when sent, a blob: link in the preview; without it only the name is shown (PDFs). */
@@ -26,7 +25,7 @@ export function cleanEmail(x: unknown): EmailModel | null {
       date: str(l.date, 20), title: str(l.title, 120), amount: str(l.amount, 40), ...opt('native', str(l.native, 40)),
       ...(Array.isArray(l.items) ? { items: list(l.items, 300).map(i => ({ name: str(i.name, 200), before: str(i.before, 40), tax: str(i.tax, 40), total: str(i.total, 40), ...opt('note', str(i.note, 60)), ...opt('extra', str(i.extra, 40)), ...opt('extraLabel', str(i.extraLabel, 40)) })) } : {}),
     })),
-    ...opt('fee', str(v.fee, 40)), ...(Array.isArray(v.paid) && v.paid.length ? { paid: list(v.paid, 200).map(p => ({ label: str(p.label, 80), amount: str(p.amount, 40) })) } : {}),
+    ...(Array.isArray(v.paid) && v.paid.length ? { paid: list(v.paid, 200).map(p => ({ label: str(p.label, 80), amount: str(p.amount, 40) })) } : {}),
   }
   return m.trip && m.friend && m.total && m.lines.length ? m : null
 }
@@ -65,7 +64,7 @@ ${table(`<tr><td align="center" style="padding:24px 12px">${table(`
 <div style="font-size:42px;line-height:50px;font-weight:700;letter-spacing:-1px">${esc(m.total)}</div></td></tr>
 ${m.note ? `<tr><td style="padding:24px 28px 0;font-size:16px;line-height:24px;white-space:pre-wrap">${esc(m.note)}</td></tr>` : ''}
 ${m.payTo ? `<tr><td style="padding:24px 28px 0">${table(`<tr><td style="padding:16px 18px;background:${SOFT};border-radius:12px"><div style="font-size:14px;line-height:20px;color:${MUTED}">Send an Interac e-Transfer to</div><div style="font-size:18px;line-height:26px;font-weight:700;color:${GREEN};word-break:break-all">${esc(m.payTo)}</div></td></tr>`)}</td></tr>` : ''}
-${section('What it covers', table(rows + (m.fee ? extra('Currency exchange fee', m.fee) : '') + (m.paid ?? []).map(p => extra(p.label, p.amount)).join('')
+${section('What it covers', table(rows + (m.paid ?? []).map(p => extra(p.label, p.amount)).join('')
   + pair('<div style="font-size:17px;line-height:24px;font-weight:700">Total to send</div>', `<div style="font-size:17px;line-height:24px;font-weight:700">${esc(m.total)}</div>`, `border-top:2px solid ${INK}`, '16px 0')))}
 ${receipts.length ? section(receipts.length > 1 ? 'Receipts' : 'Receipt', receipts.map(r => `<div style="padding-top:12px">${small(esc(r.title) + (r.src ? '' : ' (attached)'))}${r.src ? `<img src="${esc(r.src)}" alt="Receipt for ${esc(r.title)}" width="320" style="display:block;width:100%;max-width:320px;height:auto;margin-top:8px;border:1px solid ${LINE};border-radius:10px">` : ''}</div>`).join('')) : ''}
 <tr><td style="padding:28px;font-size:15px;line-height:22px">Thanks,<br>${first}<div style="font-size:13px;line-height:19px;color:${MUTED};padding-top:16px">Questions? Just reply to this email.</div></td></tr>`, 'max-width:600px;background:#ffffff;border-radius:16px')}</td></tr>`)}

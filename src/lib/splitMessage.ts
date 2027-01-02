@@ -26,7 +26,6 @@ export function breakdown(splits: Splits, trip: SplitTrip, b: PersonBalance): st
     }
     out.push(`  Your total: ${plain(n, e.currency)}${inHome}`)
   }
-  if (b.fee) out.push(`Currency exchange fee: ${plain(b.fee, trip.home)}`)
   for (const p of paymentsOf(splits, trip.id).reverse()) {
     if (p.personId !== id) continue
     const h = paymentHome(p, trip.home)
@@ -57,7 +56,7 @@ export function emailModel(splits: Splits, trip: SplitTrip, b: PersonBalance, me
     return { date: day(e.date), title: e.description, amount: foreign && h ? plain(h[id] ?? 0, home) : plain(n, e.currency), ...(foreign ? { native: h ? plain(n, e.currency) : 'rate still to be set' } : {}), ...(items ? { items } : {}) }
   })
   const paid = paymentsOf(splits, trip.id).reverse().filter(p => p.personId === id).map(p => ({ label: `You paid back, ${day(p.date)}`, amount: plain(-(paymentHome(p, home) ?? 0), home) }))
-  return { trip: trip.name, friend: b.person.name, from: me.name, payTo: me.payTo, total: plain(b.balance, home), ...(note.trim() ? { note: note.trim() } : {}), lines, ...(b.fee ? { fee: plain(b.fee, home) } : {}), ...(paid.length ? { paid } : {}) }
+  return { trip: trip.name, friend: b.person.name, from: me.name, payTo: me.payTo, total: plain(b.balance, home), ...(note.trim() ? { note: note.trim() } : {}), lines, ...(paid.length ? { paid } : {}) }
 }
 
 /** Opens Messages on an iPhone or Mac with the text filled in. Nothing is sent until you press send there. */

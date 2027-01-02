@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ME, isEmail, isPhone, sanitizeSplits, tripTotals, type SplitRec, type Splits, type SplitTrip } from '../split'
+import { ME, isEmail, isPhone, sanitizeSplits, tripTotals, type SplitExpense, type SplitRec, type Splits, type SplitTrip } from '../split'
 import { mailLink, plain, requestMessage, smsLink } from '../splitMessage'
 
 const trip: SplitTrip = { id: 't', kind: 'trip', at: 1, name: 'Road trip', home: 'CAD', createdAt: 1, fxFee: 2, people: [{ id: 'a', name: 'Ana', email: 'ana@example.com', phone: '+1 (555) 010-0100' }, { id: 'b', name: 'Ben' }] }
@@ -46,6 +46,11 @@ Please send it by Interac e-Transfer to sam@example.com.
 
 Thanks,
 Sam`)
+  })
+  it('keeps the tip or discount apart from the after-tax price', () => {
+    const line = (extra: number, amount: number) => { const s = S({ ...bill, amount, split: { ...(bill as SplitExpense).split, extra } } as SplitRec); return requestMessage(s, trip, who(s, 'a'), me).text }
+    expect(line(8, 54)).toContain('Steak: CA$30.00 before tax, CA$4.50 tax, CA$34.50 after tax, plus CA$6.00 tip and fees = CA$40.50')
+    expect(line(-4, 42)).toContain('Steak: CA$30.00 before tax, CA$4.50 tax, CA$34.50 after tax, minus CA$3.00 discount = CA$31.50')
   })
   it('never shows what other friends owe, and asks for nothing when settled', () => {
     const s = S(bill), m = requestMessage(s, trip, who(s, 'b'), me)

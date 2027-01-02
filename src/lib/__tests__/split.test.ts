@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { summarize } from '../analytics'
 import { applyFx } from '../fx'
-import { ME, allocate, groupsOf, itemBill, applySplits, homeShares, homeTotal, mergeSplits, nativeShares, paymentHome, personInUse, personRate, sanitizeSplits, tripIds, tripTotals, type SplitExpense, type SplitPayment, type SplitRec, type Splits, type SplitTrip } from '../split'
+import { ME, allocate, groupsOf, itemBill, applySplits, homeShares, homeTotal, incoming, mergeSplits, nativeShares, paymentHome, personInUse, personRate, sanitizeSplits, tripIds, tripTotals, type SplitExpense, type SplitPayment, type SplitRec, type Splits, type SplitTrip } from '../split'
 import type { Txn } from '../types'
 
 const trip: SplitTrip = { id: 't', kind: 'trip', at: 1, name: 'Road trip', home: 'CAD', createdAt: 1, people: [{ id: 'a', name: 'Ana' }, { id: 'b', name: 'Ben' }, { id: 'c', name: 'Cal' }] }
@@ -224,5 +224,35 @@ describe('paid partly by card, partly in cash', () => {
     expect(personInUse({ t, e: { ...r, split: { mode: 'equal', among: [ME] } } }, 't', 'a')).toBe(true)
     expect(sanitizeSplits({ e: r }, {}).splits).toEqual({ e: r })
     expect(sanitizeSplits({ e: { ...e, cash: 100 } }, {}).splits.e).not.toHaveProperty('cash')
+  })
+})
+
+describe('e-Transfers that arrive', () => {
+  const dinner = exp({ amount: 100 })   // each friend owes 25
+  const got = (amount: number, from = 'ANA MARIA LOPEZ', o: Partial<Txn> = {}) => tx({ id: 'bank:in', date: '2027-01-02', description: `Interac e-Transfer received from ${from}`, amount, category: 'Transfers', ...o })
+  it('marks a friend paid when the name and the amount match, once', () => {
+    const s = S(dinner), { auto, ask } = incoming(s, {}, [got(25)])
+    expect(ask).toEqual([])
+    expect(auto.map(a => a.payment)).toEqual([{ id: 'payment-auto:bank:in', kind: 'payment', at: 0, tripId: 't', personId: 'a', date: '2027-01-02', amount: 25, currency: 'CAD', method: 'etransfer', txnId: 'bank:in', auto: true }])
+    const after = { ...s, [auto[0].payment.id]: auto[0].payment }
+    expect(person(after, 'a').balance).toBe(0)
+    expect(incoming(after, {}, [got(25)])).toEqual({ auto: [], ask: [] })
+    expect(sanitizeSplits(after, {}).splits).toEqual(after)
+  })
+  it('asks when only the name or only the amount matches', () => {
+    expect(incoming(S(dinner), {}, [got(10)])).toMatchObject({ auto: [], ask: [{ named: true, payment: { personId: 'a', amount: 10 } }] })
+    expect(incoming(S(dinner), {}, [got(25, 'J SMITH')]).ask.map(a => [a.named, a.payment.personId])).toEqual([[false, 'a'], [false, 'b'], [false, 'c']])
+    expect(incoming(S(dinner), {}, [got(7, 'J SMITH')])).toEqual({ auto: [], ask: [] })
+  })
+  it('still counts as paid when it is what you asked for before the total changed', () => {
+    const t = { ...trip, asked: { a: { at: 1, via: 'email' as const, amount: 2000 } } }
+    expect(incoming({ ...S(dinner), t }, {}, [got(20)]).auto).toHaveLength(1)
+  })
+  it('leaves alone what you dismissed, older or pending money, other deposits and names that fit two friends', () => {
+    expect(incoming(S(dinner), { 'payment-auto:bank:in': 5 }, [got(25)])).toEqual({ auto: [], ask: [] })
+    for (const o of [{ date: '2026-12-27' }, { pending: true }, { description: 'Direct deposit from ANA LOPEZ' }, { currency: 'USD' }, { amount: -25 }]) expect(incoming(S(dinner), {}, [got(25, 'ANA', o)])).toEqual({ auto: [], ask: [] })
+    const two = { ...trip, people: [{ id: 'a', name: 'Ana' }, { id: 'b', name: 'Ana L' }] }
+    expect(incoming({ ...S(exp({ amount: 90, split: { mode: 'equal', among: [ME, 'a', 'b'] } })), t: two }, {}, [got(30, 'ANA LOPEZ')]).auto).toEqual([])
+    expect(incoming(S(dinner), {}, [got(25, 'Joana Lopez')]).auto).toEqual([])
   })
 })

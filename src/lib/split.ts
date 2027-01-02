@@ -38,7 +38,8 @@ export interface SplitExpense {
   cash?: number             // the part of `amount` paid in cash when a card paid the rest (method is then 'card'; `charged` and `txnId` are about the card part)
   paidBy?: string           // a friend paid this one: kept as a record, never counted anywhere or sent to anyone
 }
-export interface SplitPayment { id: string; kind: 'payment'; at: number; tripId: string; personId: string; date: string; amount: number; currency: string; method: 'etransfer' | 'cash' | 'other'; rate?: number; txnId?: string }
+export interface SplitPayment { id: string; kind: 'payment'; at: number; tripId: string; personId: string; date: string; amount: number; currency: string; method: 'etransfer' | 'cash' | 'other'; rate?: number; txnId?: string
+  auto?: boolean }   // recorded by itself from an e-Transfer that arrived
 export type SplitRec = SplitTrip | SplitExpense | SplitPayment | SplitGroup | SplitProfile
 export type Splits = Record<string, SplitRec>
 
@@ -202,6 +203,40 @@ export function personRate(b: PersonBalance, currency: string): number | null {
   return n > 0 && h > 0 ? h / n : null
 }
 
+const words = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z]+/).filter(Boolean)
+/** Every word of your friend's name is in the sender's ("Ana" or "Ana L" matches "ANA MARIA LOPEZ"). */
+const sameName = (friend: string, sender: string[]) => { const w = words(friend); return !!w.length && w.every(a => sender.some(b => b === a || (a.length === 1 && b[0] === a))) }
+
+export interface Incoming { payment: SplitPayment; sender: string; named: boolean }
+/**
+ * e-Transfers that arrived and look like a friend paying you back.
+ *  - auto: the sender's name matches exactly one friend, and the amount is exactly what they owe (or what you last asked for). Safe to record.
+ *  - ask: the name matches but the amount does not, or the amount matches but not the name. You decide.
+ * The record's id comes from the transaction, so two devices can never record it twice, and one you deleted or dismissed stays gone.
+ */
+export function incoming(s: Splits, gone: Record<string, number>, txns: Txn[]): { auto: Incoming[]; ask: Incoming[] } {
+  const out = { auto: [] as Incoming[], ask: [] as Incoming[] }
+  const linked = new Set(Object.values(s).flatMap(r => (r.kind === 'payment' && r.txnId ? [r.txnId] : [])))
+  const open = tripsOf(s).flatMap(trip => {
+    const since = (id: string) => expensesOf(s, trip.id).filter(e => !e.paidBy && sharers(e.split).includes(id)).map(e => e.date).sort()[0]
+    return tripTotals(s, trip).people.filter(b => b.balance > 0).map(b => ({ trip, b, since: since(b.person.id) ?? '9999' }))
+  })
+  if (!open.length) return out
+  for (const t of txns) {
+    const id = `payment-auto:${t.id}`
+    if (!(t.amount > 0) || t.pending || t.covered || !t.id.startsWith('bank:') || linked.has(t.id) || s[id] || gone[id] || !/e-?transfer/i.test(t.description)) continue
+    const sender = /\bfrom\s+(.+)$/i.exec(t.description)?.[1].trim() ?? '', from = words(sender), got = cents(t.amount)
+    const all = open.filter(o => t.date >= o.since && (t.currency || o.trip.home) === o.trip.home)
+      .map(o => ({ ...o, named: sameName(o.b.person.name, from), exact: got === o.b.balance || (!o.b.paid && got === o.trip.asked?.[o.b.person.id]?.amount) }))
+    const named = all.filter(o => o.named), sure = named.filter(o => o.exact)
+    const make = (o: typeof all[number], auto: boolean): Incoming => ({ sender, named: o.named,
+      payment: { id, kind: 'payment', at: 0, tripId: o.trip.id, personId: o.b.person.id, date: t.date, amount: t.amount, currency: o.trip.home, method: 'etransfer', txnId: t.id, ...(auto ? { auto: true } : {}) } })
+    if (sure.length === 1 && new Set(named.map(o => o.b.person.id)).size === 1) out.auto.push(make(sure[0], true))
+    else out.ask.push(...(named.length ? named : all.filter(o => o.exact)).map(o => make(o, false)))
+  }
+  return out
+}
+
 /** A trip and everything in it, for deleting together. */
 export const tripIds = (s: Splits, tripId: string) => Object.values(s).filter(r => r.id === tripId || ('tripId' in r && r.tripId === tripId)).map(r => r.id)
 /** People who appear in an expense or repayment cannot be removed from the trip without losing what they owe. */
@@ -298,7 +333,7 @@ function cleanRec(x: unknown): SplitRec | null {
   }
   if (!id(x.tripId) || !day(x.date) || !pos(x.amount) || !ccy(x.currency)) return null
   const base = { id: x.id, at: x.at, tripId: x.tripId, date: x.date, amount: x.amount, currency: x.currency, ...(id(x.txnId) ? { txnId: x.txnId } : {}), ...(pos(x.rate) ? { rate: x.rate } : {}) }
-  if (x.kind === 'payment') return id(x.personId) ? { ...base, kind: 'payment', personId: x.personId, method: x.method === 'cash' || x.method === 'other' ? x.method : 'etransfer' } : null
+  if (x.kind === 'payment') return id(x.personId) ? { ...base, kind: 'payment', personId: x.personId, method: x.method === 'cash' || x.method === 'other' ? x.method : 'etransfer', ...(x.auto === true ? { auto: true } : {}) } : null
   if (x.kind !== 'expense' || !isObj(x.split)) return null
   const split: SplitRule | null = x.split.mode === 'equal' && Array.isArray(x.split.among) ? { mode: 'equal', among: x.split.among.filter(id).slice(0, 51) }
     : x.split.mode === 'exact' && isObj(x.split.amounts) ? { mode: 'exact', amounts: Object.fromEntries(Object.entries(x.split.amounts).filter(([k, v]) => id(k) && num(v)).slice(0, 51)) as Record<string, number> }

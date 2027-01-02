@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { Camera, ChatCircle, Copy, HandCoins, PaperPlaneTilt, PencilSimple, Plus, Trash, UsersThree, X } from '@phosphor-icons/react'
 import {
   ME, PROFILE, billKey, cents, expensesOf, groupsOf, homeShares, homeTotal, isEmail, isPhone, itemBill, nativeShares, newId, paymentHome, paymentsOf, personInUse, personRate, profileOf, sharers, tripIds, tripTotals, tripsOf,
-  type Asked, type ItemBill, type Method, type PersonBalance, type RateFrom, type SplitExpense, type SplitGroup, type SplitItem, type SplitPerson, type SplitProfile, type SplitPayment, type SplitRec, type SplitRule, type SplitTrip, type Splits, type TripTotals,
+  type Asked, type Incoming, type ItemBill, type Method, type PersonBalance, type RateFrom, type SplitExpense, type SplitGroup, type SplitItem, type SplitPerson, type SplitProfile, type SplitPayment, type SplitRec, type SplitRule, type SplitTrip, type Splits, type TripTotals,
 } from './lib/split'
 import { CURRENCIES, money } from './lib/store'
 import { CATEGORIES } from './lib/categorize'
@@ -51,8 +51,8 @@ function useRate(from: string, to: string, date: string, on: boolean) {
 /** What the transaction picker says about the banks behind it, and how to ask them for anything new. */
 export interface BankFeed { items: { name: string; newest?: string | null }[]; busy: boolean; check: () => void }
 
-export default function Split({ splits, txns, bills, feed, home, apiKey, onSave, prefillTxn, openExpense, onTaken, say }: {
-  splits: Splits; txns: Txn[]; bills: Record<string, Bill>; feed: BankFeed; home: string; apiKey: string; onSave: Save; prefillTxn?: Txn; openExpense?: string; onTaken: () => void; say: (m: string) => void
+export default function Split({ splits, arrived, txns, bills, feed, home, apiKey, onSave, prefillTxn, openExpense, onTaken, say }: {
+  splits: Splits; arrived: Incoming[]; txns: Txn[]; bills: Record<string, Bill>; feed: BankFeed; home: string; apiKey: string; onSave: Save; prefillTxn?: Txn; openExpense?: string; onTaken: () => void; say: (m: string) => void
 }) {
   const asked = openExpense ? splits[openExpense] : undefined
   const [tripId, setTripId] = useState(asked?.kind === 'expense' ? asked.tripId : '')
@@ -106,6 +106,19 @@ export default function Split({ splits, txns, bills, feed, home, apiKey, onSave,
               </div>
             </div>
 
+            {arrived.filter(a => a.payment.tripId === trip.id).map(({ payment: p, sender, named }) => {
+              const who = nameOf(trip, p.personId)
+              return (
+                <div className="card c12" key={p.id + p.personId} role="status">
+                  <h3>Did {who} pay you back?</h3>
+                  <p className="muted">{show(cents(p.amount), p.currency)} came in by e-Transfer on {fmtDate(p.date)}{sender && ` from ${sender}`}. {named ? `${who} owes a different amount, so check it is for this trip.` : `It is exactly what ${who} owes.`}</p>
+                  <div className="chips-row">
+                    <button className="btn primary" onClick={() => { onSave([p], []); say(`Repayment from ${who} recorded`) }}>Yes, record it</button>
+                    <button className="btn" onClick={() => onSave([], [p.id])}>No, something else</button>
+                  </div>
+                </div>
+              )
+            })}
             {totals.people.map(b => <Friend key={b.person.id} b={b} trip={trip} splits={splits} say={say} onRepay={() => setOpen({ kind: 'repay', personId: b.person.id })} onAsk={() => setOpen({ kind: 'ask', personId: b.person.id })} />)}
 
             <Expenses splits={splits} trip={trip} totals={totals} onEdit={edit => setOpen({ kind: 'expense', edit })} onDelete={id => { onSave([], [id]); say('Expense deleted') }} />
@@ -615,7 +628,7 @@ function Repayments({ splits, trip, onEdit, onDelete }: { splits: Splits; trip: 
             <li key={p.id}>
               <div className="sp-what">
                 <b>{who}</b>
-                <span className="muted tiny">{fmtDate(p.date)} · {PAY_METHOD[p.method]}{p.txnId ? ' · linked to a deposit' : ''}</span>
+                <span className="muted tiny">{fmtDate(p.date)} · {PAY_METHOD[p.method]}{p.auto ? ' · matched by itself' : p.txnId ? ' · linked to a deposit' : ''}</span>
               </div>
               <div className="sp-amt num">
                 <b>{show(cents(p.amount), p.currency)}</b>
@@ -800,6 +813,7 @@ function ExpenseForm({ trip, splits, txns, feed, edit, txn, scan, apiKey, onSave
   const photo = shot ?? (noPhoto ? undefined : saved)
   const fileRef = useRef<HTMLInputElement>(null)
   const scans = useRef(0)
+  const readIt = useRef(false)   // the next file is read, not only kept
   const alive = useRef(true)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
   useEffect(() => { if (edit?.hasImage) billImage.get(billKey(edit.id)).then(b => { if (alive.current) setSaved(b) }) }, [edit?.id, edit?.hasImage])
@@ -883,6 +897,13 @@ function ExpenseForm({ trip, splits, txns, feed, edit, txn, scan, apiKey, onSave
       setF(x => ({ ...x, description: b.merchant.slice(0, 120) || x.description, date: validDate(b.date) ? b.date : x.date, currency: cur || x.currency }))
       if (cur && cur !== f.currency) { setRateMode('auto'); setOwn(''); setCharged('') }
       // nobody is assigned: that is for you to say
+      if (b.total) set({ amount: String(b.total) })
+      // how it was paid, when the bill says so; your bank transaction can only be the card part
+      if (b.cash !== undefined) {
+        const mixed = b.cash > 0 && b.cash < b.total
+        setBoth(mixed); setCashText(mixed ? String(b.cash) : '')
+        if (!isLinked) set({ method: b.cash > 0 && !mixed ? 'cash' : 'card' })
+      }
       setDraftBill({ rows: b.items.slice(0, 300).map(i => toRow({ ...i, who: [] })), tax: b.tax ? String(b.tax) : '', tip: b.tip ? String(b.tip) : '', discount: b.discount ? String(b.discount) : '', scanned: b.total ? cents(b.total) : null })
       setShot(blob); setNoPhoto(false)
     } catch (e) {
@@ -1030,12 +1051,14 @@ function ExpenseForm({ trip, splits, txns, feed, edit, txn, scan, apiKey, onSave
             {trip.people.map(p => <button type="button" className="btn" key={p.id} onClick={() => { setMode('equal'); setAmong([p.id]) }}>{p.name} owes all of it</button>)}
           </div>}
         </fieldset>}
-        {!multi && <input ref={fileRef} type="file" accept="image/*,application/pdf" hidden onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) (items ? read : attach)(file) }} />}
+        {!multi && <input ref={fileRef} type="file" accept="image/*,application/pdf" hidden onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) (items || readIt.current ? read : attach)(file) }} />}
         {!multi && !items && <>
           <div className="chips-row">
-            <button type="button" className="btn" onClick={() => fileRef.current?.click()}><Camera size={16} /> {photo ? 'Replace receipt' : 'Add receipt'}</button>
+            <button type="button" className="btn" disabled={scanning || !apiKey} onClick={() => { readIt.current = true; fileRef.current?.click() }}><Camera size={16} /> {scanning ? 'Reading the receipt…' : 'Scan receipt'}</button>
+            <button type="button" className="btn" disabled={scanning} onClick={() => { readIt.current = false; fileRef.current?.click() }}>{photo ? 'Replace photo' : 'Add photo only'}</button>
             {photo && <button type="button" className="btn" onClick={() => { setShot(undefined); setNoPhoto(true) }}><Trash size={15} /> Remove receipt</button>}
           </div>
+          <p className="muted small">Scanning fills in the shop, date, amount, and what you paid in cash and by card. It sends the photo to Google Gemini.</p>
           {photo && <Photo blob={photo} />}
         </>}
         {scanErr && <p className="act-err" role="alert">{scanErr}</p>}

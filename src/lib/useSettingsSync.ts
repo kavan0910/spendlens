@@ -5,6 +5,7 @@ import type { Persisted } from './store'
 /**
  * Keeps your rules, custom categories, exchange rates, net deposits and manual category picks identical on every device.
  * On opening: merge with the server (nothing is ever lost from either side, the server wins ties). After that your edits replace the server copy.
+ * Returns whether that first merge is done, so nothing is created from a copy that is still out of date.
  */
 export function useSettingsSync(state: Persisted, setState: (f: (s: Persisted) => Persisted) => void, enabled: boolean) {
   const [ready, setReady] = useState(false)
@@ -65,4 +66,5 @@ export function useSettingsSync(state: Persisted, setState: (f: (s: Persisted) =
     if (!Object.keys(ov).length) return
     setState(s => (s.txns.some(t => ov[t.id] && !t.manual) ? applySettings(s, remote.current!) : s))
   }, [state.txns, ready]) // eslint-disable-line react-hooks/exhaustive-deps
+  return ready
 }

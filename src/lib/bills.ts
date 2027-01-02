@@ -12,12 +12,21 @@ export interface Bill {
   tip?: number        // read from the bill; used when splitting it
   discount?: number
   total: number
+  cash?: number       // the part of the total paid in cash, when the bill says how it was paid (the whole total when it was all cash, 0 when it was all card)
   note?: string
   hasImage?: boolean
   at: number
 }
 
 const num = (v: unknown) => { const n = typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(/[^0-9.-]/g, '')); return Number.isFinite(n) ? n : 0 }
+
+/** How much of the total was cash, or undefined when the bill does not say. The card amount is the surer one: cash can include change. */
+function cashPaid(total: number, cash: number, card: number, change: number): number | undefined {
+  const c = (n: number) => Math.round(n * 100) / 100
+  if (!(total > 0) || (!(cash > 0) && !(card > 0))) return undefined
+  const part = !(cash > 0) ? 0 : card > 0 && card < total ? total - card : cash - Math.max(0, change)
+  return c(Math.min(total, Math.max(0, part)))
+}
 
 /** Turns the model's JSON into a clean Bill. Throws when no line items were found. */
 export function parseBill(raw: string): Omit<Bill, 'at' | 'hasImage'> {
@@ -28,7 +37,8 @@ export function parseBill(raw: string): Omit<Bill, 'at' | 'hasImage'> {
     .filter((i: BillItem) => i.name)
   if (!items.length) throw new Error('No purchased items were found on this image. Is it a bill or receipt?')
   const total = num(j.total) || Math.round(items.reduce((a, i) => a + i.price, 0) * 100) / 100
-  return { merchant: String(j.merchant ?? '').trim(), date: /^\d{4}-\d{2}-\d{2}$/.test(j.date ?? '') ? j.date : '', currency: String(j.currency ?? '').trim().toUpperCase().slice(0, 3), items, tax: num(j.tax), ...(num(j.tip) ? { tip: num(j.tip) } : {}), ...(num(j.discount) ? { discount: Math.abs(num(j.discount)) } : {}), total }
+  const cash = cashPaid(total, num(j.paid_cash), num(j.paid_card), num(j.change))
+  return { merchant: String(j.merchant ?? '').trim(), date: /^\d{4}-\d{2}-\d{2}$/.test(j.date ?? '') ? j.date : '', currency: String(j.currency ?? '').trim().toUpperCase().slice(0, 3), items, tax: num(j.tax), ...(num(j.tip) ? { tip: num(j.tip) } : {}), ...(num(j.discount) ? { discount: Math.abs(num(j.discount)) } : {}), total, ...(cash !== undefined ? { cash } : {}) }
 }
 
 const toBase64 = (buf: ArrayBuffer) => { let s = ''; const b = new Uint8Array(buf); for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s) }

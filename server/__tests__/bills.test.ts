@@ -1,3 +1,4 @@
+import { once } from 'node:events'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { mkdtempSync, readdirSync, readFileSync } from 'node:fs'
@@ -52,7 +53,8 @@ describe('bill photos through the API', () => {
     const dir = mkdtempSync(join(tmpdir(), 'sl-bills-'))
     const store = createStore(dir)
     const handler = createBankApi({ store, plaid: null, demo: createDemo(() => new Date('2026-06-15T12:00:00')) })
-    server = createServer((req, res) => handler(req, res)).listen(0)
+    server = createServer((req, res) => handler(req, res)).listen(0, '127.0.0.1')
+    await once(server, 'listening')
     const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/bank`
     const call = async (method: string, path: string, body?: unknown) => {
       const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json', 'x-spendlens': '1' }, body: body ? JSON.stringify(body) : undefined })

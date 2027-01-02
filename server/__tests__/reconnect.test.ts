@@ -1,3 +1,4 @@
+import { once } from 'node:events'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -53,7 +54,8 @@ describe('Reconnect from the app', () => {
   it('is reachable through the API with the app header only', async () => {
     const { s, r } = setup()
     const h = createBankApi({ store: createStore(null), plaid: null, demo: createDemo(), reconnect: r })
-    server = createServer((q, a) => h(q, a)).listen(0)
+    server = createServer((q, a) => h(q, a)).listen(0, '127.0.0.1')
+    await once(server, 'listening')
     const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/bank/reconnect`
     const post = (itemId: string, headers: Record<string, string> = { 'x-spendlens': '1' }) => fetch(url, { method: 'POST', headers, body: JSON.stringify({ itemId }) })
     expect((await post('amex', {})).status).toBe(403)

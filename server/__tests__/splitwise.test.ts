@@ -1,3 +1,4 @@
+import { once } from 'node:events'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -30,7 +31,8 @@ function fake(batches: SwExpense[][]): SplitwiseClient & { calls: (string | null
 async function boot(sw: SplitwiseClient) {
   const store = createStore(null)
   const handler = createBankApi({ store, plaid: null, demo: createDemo(), splitwise: sw })
-  server = createServer((req, res) => handler(req, res, () => { res.statusCode = 404; res.end() })).listen(0)
+  server = createServer((req, res) => handler(req, res, () => { res.statusCode = 404; res.end() })).listen(0, '127.0.0.1')
+  await once(server, 'listening')
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
   const call = async (method: string, path: string, body?: unknown) => {
     const r = await fetch(base + '/api/bank' + path, { method, headers: { 'content-type': 'application/json', ...(method !== 'GET' ? { 'x-spendlens': '1' } : {}) }, body: body ? JSON.stringify(body) : undefined })

@@ -1,3 +1,4 @@
+import { once } from 'node:events'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
@@ -15,7 +16,8 @@ afterEach(() => { server?.close(); server = null })
 async function boot(opts: { plaid?: ReturnType<typeof createPlaid> | null } = {}) {
   const store = createStore(null)
   const handler = createBankApi({ store, plaid: opts.plaid ?? null, demo: createDemo(() => new Date('2026-06-15T12:00:00')) })
-  server = createServer((req, res) => handler(req, res, () => { res.statusCode = 404; res.end() })).listen(0)
+  server = createServer((req, res) => handler(req, res, () => { res.statusCode = 404; res.end() })).listen(0, '127.0.0.1')
+  await once(server, 'listening')
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
   const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
     const r = await fetch(base + '/api/bank' + path, { method, headers: { 'content-type': 'application/json', ...(method !== 'GET' ? { 'x-spendlens': '1' } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined })

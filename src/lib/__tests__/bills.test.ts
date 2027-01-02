@@ -23,6 +23,19 @@ describe('parseBill', () => {
     expect(b).toMatchObject({ tip: 2, discount: 1 })
   })
 
+  it('works out what was paid in cash and what by card', () => {
+    const cash = (o: object) => parseBill(JSON.stringify({ items: [{ name: 'Bag', price: 147.5 }], tax: 9.44, discount: 29.5, total: 127.44, ...o })).cash
+    expect(cash({ paid_cash: 89, paid_card: 38.44 })).toBe(89)
+    expect(cash({ paid_cash: 100, paid_card: 38.44, change: 11 })).toBe(89)
+    expect(cash({ paid_cash: 140, change: 12.56 })).toBe(127.44)
+    expect(cash({ paid_card: 127.44 })).toBe(0)
+    expect(cash({})).toBeUndefined()
+    // the card slip repeats the amount: never guess from a sum that is off
+    expect(cash({ paid_cash: 89, paid_card: 76.88 })).toBe('unclear')
+    expect(cash({ paid_cash: 89 })).toBe('unclear')
+    expect(cash({ paid_card: 38.44 })).toBe('unclear')
+  })
+
   it('rejects images that are not bills', () => {
     expect(() => parseBill('{"items":[]}')).toThrow(/No purchased items/)
     expect(() => parseBill('not json')).toThrow(/Could not read/)

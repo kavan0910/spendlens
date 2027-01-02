@@ -1,3 +1,4 @@
+import { once } from 'node:events'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -50,7 +51,8 @@ describe('dated exchange rates', () => {
     const fetchImpl = (async (u: string) => { urls.push(u); return new Response(JSON.stringify({ date: '2026-11-09', rates: { CAD: 1.41 } })) }) as unknown as typeof fetch
     const market = createMarket({ fetchImpl, now: () => Date.parse('2026-12-01T12:00:00Z') })
     const handler = createBankApi({ store: createStore(null), plaid: null, demo: createDemo(), market })
-    server = createServer((req, res) => handler(req, res, () => { res.statusCode = 404; res.end() })).listen(0)
+    server = createServer((req, res) => handler(req, res, () => { res.statusCode = 404; res.end() })).listen(0, '127.0.0.1')
+    await once(server, 'listening')
     const get = (q: string) => fetch(`http://127.0.0.1:${(server!.address() as AddressInfo).port}/api/bank/market/fx?from=USD&to=CAD${q}`)
     const v1 = (day: string) => `https://api.frankfurter.dev/v1/${day}?base=USD&symbols=CAD`
 

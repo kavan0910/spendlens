@@ -12,7 +12,7 @@ import Trading from './Trading'
 import Couch from './Couch'
 import Trips, { hasTrips } from './TripsSlot'
 import Split from './Split'
-import { ME, applySplits, homeShares, nativeShares, type SplitExpense, type SplitRec, type Splits } from './lib/split'
+import { ME, applySplits, homeShares, incoming, nativeShares, type SplitExpense, type SplitRec, type Splits } from './lib/split'
 import Landing from './Landing'
 import { ThemeToggle } from './Theme'
 import { PrivacyToggle } from './Privacy'
@@ -162,7 +162,16 @@ export default function App() {
     await ingest([new File([text], 'sample-statement.csv', { type: 'text/csv' })])
   }, [ingest])
 
-  useSettingsSync(state, setState, bank.available)
+  const synced = useSettingsSync(state, setState, bank.available)
+  // a friend's e-Transfer that matches by name and amount is recorded as paid, one at a time so each sees the balance the last one left
+  const arrived = useMemo(() => incoming(splits, state.splitsGone ?? {}, txns), [splits, state.splitsGone, txns])
+  useEffect(() => {
+    const first = synced ? arrived.auto[0] : undefined, trip = first && splits[first.payment.tripId]
+    if (!first || trip?.kind !== 'trip') return
+    // kept with its own date, and never over a deletion: see incoming()
+    setState(s => ((s.splitsGone?.[first.payment.id] ?? 0) >= first.payment.at ? s : { ...s, splits: { ...(s.splits ?? {}), [first.payment.id]: first.payment } }))
+    if (!first.linked) say(`${trip.people.find(p => p.id === first.payment.personId)?.name} paid you by e-Transfer. Marked as paid`)
+  }, [synced, arrived]) // eslint-disable-line react-hooks/exhaustive-deps
   const wide = useMedia('(min-width: 1700px)')
   // the entrance animation plays once per visit, counted from when the app (not the lock screen) first shows (index.css :root.entered)
   useEffect(() => { const t = setTimeout(() => document.documentElement.classList.add('entered'), 2600); return () => clearTimeout(t) }, [])
@@ -348,7 +357,7 @@ export default function App() {
     return (
       <div className="wrap">
         <Header currency={wanted} setCurrency={setCurrency} tabs={tabs}>{navButtons}</Header>
-        <main id="main">{view === 'split' ? <Split splits={splits} txns={txns} bills={bills} feed={{ items: bank.items.map(i => ({ name: i.institution.name, newest: i.newest })), busy: bank.syncing || bank.checking, check: () => { bank.refresh() } }} home={home} apiKey={apiKey} onSave={saveSplits} prefillTxn={splitAsk.txn} openExpense={splitAsk.expense} onTaken={() => setSplitAsk({})} say={say} /> : view === 'admin' ? <Admin /> : view === 'trading' ? <Trading base={home} /> : view === 'couch' ? <Couch /> : view === 'trips' ? <Trips apiKey={apiKey} onOpenChat={() => setChat(true)} /> : <Markets />}</main>
+        <main id="main">{view === 'split' ? <Split splits={splits} arrived={synced ? arrived.ask : []} txns={txns} bills={bills} feed={{ items: bank.items.map(i => ({ name: i.institution.name, newest: i.newest })), busy: bank.syncing || bank.checking, check: () => { bank.refresh() } }} home={home} apiKey={apiKey} onSave={saveSplits} prefillTxn={splitAsk.txn} openExpense={splitAsk.expense} onTaken={() => setSplitAsk({})} say={say} /> : view === 'admin' ? <Admin /> : view === 'trading' ? <Trading base={home} /> : view === 'couch' ? <Couch /> : view === 'trips' ? <Trips apiKey={apiKey} onOpenChat={() => setChat(true)} /> : <Markets />}</main>
         <Footer />
         {toast && <div className="toast">{toast}</div>}
         <Accounts open={accounts} onClose={() => { setAccounts(false); bank.clearSignin() }} bank={bank} fmt={$.full} txns={txns} swCsv={state.swCsv ?? null} onSwCsv={setSwCsv} />

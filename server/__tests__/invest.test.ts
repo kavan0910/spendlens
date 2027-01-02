@@ -1,3 +1,4 @@
+import { once } from 'node:events'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -17,7 +18,8 @@ afterEach(() => { server?.close(); server = null })
 async function boot(opts: { plaid?: ReturnType<typeof createPlaid> | null; market?: ReturnType<typeof createMarket>; now?: () => number } = {}) {
   const store = createStore(null)
   const handler = createBankApi({ store, plaid: opts.plaid ?? null, demo: createDemo(() => new Date('2026-11-09T12:00:00')), market: opts.market, now: opts.now })
-  server = createServer((req, res) => handler(req, res, () => { res.statusCode = 404; res.end() })).listen(0)
+  server = createServer((req, res) => handler(req, res, () => { res.statusCode = 404; res.end() })).listen(0, '127.0.0.1')
+  await once(server, 'listening')
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
   const call = async (method: string, path: string, body?: unknown) => {
     const r = await fetch(base + '/api/bank' + path, { method, headers: { 'content-type': 'application/json', ...(method !== 'GET' ? { 'x-spendlens': '1' } : {}) }, body: body ? JSON.stringify(body) : undefined })

@@ -1,0 +1,147 @@
+import { describe, expect, it } from 'vitest'
+import { summarize } from '../analytics'
+import { applyFx } from '../fx'
+import { ME, allocate, applySplits, homeShares, homeTotal, mergeSplits, nativeShares, paymentHome, personInUse, personRate, sanitizeSplits, tripIds, tripTotals, type SplitExpense, type SplitPayment, type SplitRec, type Splits, type SplitTrip } from '../split'
+import type { Txn } from '../types'
+
+const trip: SplitTrip = { id: 't', kind: 'trip', at: 1, name: 'Road trip', home: 'CAD', createdAt: 1, people: [{ id: 'a', name: 'Ana' }, { id: 'b', name: 'Ben' }, { id: 'c', name: 'Cal' }] }
+const all = [ME, 'a', 'b', 'c']
+const exp = (o: Partial<SplitExpense>): SplitExpense => ({ id: 'e', kind: 'expense', at: 1, tripId: 't', date: '2026-12-28', description: 'Dinner', amount: 100, currency: 'CAD', method: 'card', category: 'Dining', split: { mode: 'equal', among: all }, ...o })
+const pay = (o: Partial<SplitPayment>): SplitPayment => ({ id: 'p', kind: 'payment', at: 1, tripId: 't', personId: 'a', date: '2026-12-30', amount: 25, currency: 'CAD', method: 'etransfer', ...o })
+const S = (...r: SplitRec[]): Splits => Object.fromEntries([trip, ...r].map(x => [x.id, x]))
+const tx = (o: Partial<Txn>): Txn => ({ id: 'bank:1', date: '2026-12-28', description: 'Dinner', amount: -100, category: 'Dining', source: 'Bank', currency: 'CAD', ...o })
+const person = (s: Splits, id: string, t = trip) => tripTotals(s, t).people.find(p => p.person.id === id)!
+
+describe('dividing money', () => {
+  it('always adds up to the cent, and a leftover cent is mine', () => {
+    expect(allocate(10000, { me: 1, a: 1, b: 1 })).toEqual({ me: 3334, a: 3333, b: 3333 })
+    for (let t = 1; t < 400; t++) for (const n of [1, 2, 3, 4, 7]) {
+      const parts = allocate(t, Object.fromEntries(Array.from({ length: n }, (_, i) => [i ? `p${i}` : ME, 1])))
+      expect(Object.values(parts).reduce((a, b) => a + b, 0)).toBe(t)
+    }
+  })
+  it('splits between only some people, and by exact amounts', () => {
+    expect(nativeShares(exp({ split: { mode: 'equal', among: ['a', 'b'] } }))).toEqual({ a: 5000, b: 5000 })
+    expect(nativeShares(exp({ split: { mode: 'exact', amounts: { me: 10.1, a: 89.9 } } }))).toEqual({ me: 1010, a: 8990 })
+  })
+  it('refuses a split that does not add up', () => {
+    expect(nativeShares(exp({ split: { mode: 'exact', amounts: { me: 10, a: 80 } } }))).toBeNull()
+    expect(nativeShares(exp({ split: { mode: 'exact', amounts: { me: 110, a: -10 } } }))).toBeNull()
+    expect(nativeShares(exp({ split: { mode: 'equal', among: [] } }))).toBeNull()
+  })
+})
+
+describe('currency', () => {
+  const usd = (o: Partial<SplitExpense>) => exp({ currency: 'USD', ...o })
+  it('uses what the card charged, then my rate, then the trip cash rate (cash only), then the reference rate', () => {
+    const t = { home: 'CAD', cashRates: { USD: 1.45 } }
+    const full = { charged: 143.21, rate: 1.5, refRate: 1.4 }
+    expect(homeTotal(usd({ method: 'cash', ...full }), t)).toMatchObject({ total: 14321, from: 'charged' })
+    expect(homeTotal(usd({ method: 'cash', rate: 1.5, refRate: 1.4 }), t)).toMatchObject({ total: 15000, from: 'own' })
+    expect(homeTotal(usd({ method: 'cash', refRate: 1.4 }), t)).toMatchObject({ total: 14500, from: 'cash' })
+    expect(homeTotal(usd({ method: 'card', refRate: 1.4 }), t)).toMatchObject({ total: 14000, from: 'reference' })
+  })
+  it('never treats USD as CAD when there is no rate', () => {
+    const e = usd({})
+    expect(homeTotal(e, trip)).toBeNull()
+    const s = S(e), t = tripTotals(s, trip)
+    expect(t.needRate).toHaveLength(1)
+    expect(t.outstanding).toBe(0)
+    expect(person(s, 'a').noRate).toEqual({ USD: 2500 })
+  })
+  it('converted shares still add up to the converted total', () => {
+    const e = usd({ amount: 33.33, refRate: 1.4364 })
+    expect(Object.values(homeShares(e, trip)!).reduce((a, b) => a + b, 0)).toBe(Math.round(33.33 * 1.4364 * 100))
+  })
+  it('shows what the debt is made of: USD cash, USD card and CAD', () => {
+    const s = S(usd({ id: '1', amount: 40, method: 'cash', rate: 1.4 }), usd({ id: '2', amount: 80, charged: 116 }), exp({ id: '3', amount: 60 }))
+    const a = person(s, 'a')
+    expect(a.parts.map(p => [p.currency, p.method, p.native, p.home]).sort()).toEqual([['CAD', 'card', 1500, 1500], ['USD', 'card', 2000, 2900], ['USD', 'cash', 1000, 1400]])
+    expect(a.balance).toBe(5800)
+  })
+  it('paying back the same USD clears the debt exactly', () => {
+    const s = S(usd({ id: '1', amount: 40, method: 'cash', rate: 1.4 }), usd({ id: '2', amount: 80, charged: 116 }))
+    const r = personRate(person(s, 'a'), 'USD')!
+    expect(paymentHome(pay({ amount: 30, currency: 'USD', rate: r }), 'CAD')).toBe(4300)
+    expect(person({ ...s, p: pay({ amount: 30, currency: 'USD', rate: r }) }, 'a').balance).toBe(0)
+  })
+})
+
+describe('who owes me', () => {
+  it('handles money lent to one person, part payments and overpayments', () => {
+    const loan = exp({ amount: 50, currency: 'USD', method: 'cash', rate: 1.4, split: { mode: 'equal', among: ['b'] } })
+    expect(person(S(loan), 'b').balance).toBe(7000)
+    expect(person(S(loan), 'a').balance).toBe(0)
+    expect(person(S(loan, pay({ personId: 'b', amount: 30 })), 'b').balance).toBe(4000)
+    const t = tripTotals(S(loan, pay({ personId: 'b', amount: 80 })), trip)
+    expect(t).toMatchObject({ outstanding: 0, credit: 1000, mine: 0 })
+  })
+  it('what everyone owes plus my share is the whole trip', () => {
+    const t = tripTotals(S(exp({ id: '1', amount: 100.01 }), exp({ id: '2', amount: 33.37, currency: 'USD', refRate: 1.4364 })), trip)
+    expect(t.owed + t.mine).toBe(t.total)
+  })
+  it('knows who cannot be removed, and what belongs to a trip', () => {
+    const s = S(exp({ split: { mode: 'equal', among: [ME, 'a'] } }), pay({ personId: 'b' }))
+    expect([personInUse(s, 't', 'a'), personInUse(s, 't', 'b'), personInUse(s, 't', 'c')]).toEqual([true, true, false])
+    expect(tripIds(s, 't').sort()).toEqual(['e', 'p', 't'])
+  })
+})
+
+describe('my spending', () => {
+  const spend = (txns: Txn[], s: Splits, rates: Record<string, number> = {}) => summarize(applyFx(applySplits(txns, s), 'CAD', rates).txns).spend
+  it('$100 dinner split 4 ways and paid back by three e-Transfers is $25 of spending', () => {
+    const back = ['a', 'b', 'c'].map(p => tx({ id: `bank:${p}`, amount: 25, category: 'Person Transfers', description: 'e-Transfer' }))
+    const s = S(exp({ txnId: 'bank:1' }), ...['a', 'b', 'c'].map(p => pay({ id: `p${p}`, personId: p, txnId: `bank:${p}` })))
+    expect(spend([tx({}), ...back], s)).toBe(25)
+    const sum = summarize(applySplits([tx({}), ...back.map(t => ({ ...t, category: 'Other Income' }))], s))
+    expect([sum.spend, sum.income]).toEqual([25, 0])
+  })
+  it('cash adds my share, unless the withdrawal already counts', () => {
+    const cash = exp({ amount: 40, currency: 'USD', method: 'cash', rate: 1.4 })
+    expect(spend([], S(cash))).toBe(14)
+    expect(spend([], S({ ...cash, skipMine: true }))).toBe(0)
+    expect(spend([], S({ ...cash, split: { mode: 'equal', among: ['a'] } }))).toBe(0)
+  })
+  it('a purchase that was all for others is not my spending', () => {
+    expect(spend([tx({})], S(exp({ txnId: 'bank:1', split: { mode: 'equal', among: ['a'] } })))).toBe(0)
+  })
+  it('a foreign purchase counts my share at its saved rate, not today\'s', () => {
+    expect(spend([tx({ currency: 'USD' })], S(exp({ txnId: 'bank:1', currency: 'USD', refRate: 1.4 })), { USD: 9 })).toBe(35)
+  })
+  it('only the repaid part of a bigger deposit is left out', () => {
+    const r = applySplits([tx({ id: 'bank:d', amount: 100, category: 'Other Income' })], S(pay({ txnId: 'bank:d', amount: 30 })))
+    expect(summarize(r).income).toBe(70)
+  })
+  it('keeps the debt and my share when the bank row disappears, and restores the full price when the split is removed', () => {
+    const s = S(exp({ txnId: 'bank:1' }))
+    expect(spend([], s)).toBe(25)
+    expect(person(s, 'a').balance).toBe(2500)
+    expect(spend([tx({})], S())).toBe(100)
+  })
+  it('leaves rows Splitwise handles alone and never changes the originals', () => {
+    const t = tx({ covered: 'sw:1' }), u = tx({})
+    expect(applySplits([t], S(exp({ txnId: 'bank:1' })))[0]).toBe(t)
+    applySplits([u], S(exp({ txnId: 'bank:1' })))
+    expect(u.amount).toBe(-100)
+    const same = [u]
+    expect(applySplits(same, {})).toBe(same)
+  })
+})
+
+describe('syncing devices', () => {
+  it('the newest edit wins and a side without the record never deletes it', () => {
+    const old = exp({ at: 1 }), edit = exp({ at: 5, amount: 60 })
+    expect(mergeSplits({ splits: { e: edit } }, { splits: { e: old } }).splits.e).toBe(edit)
+    expect(mergeSplits({ splits: { e: edit } }, {}).splits.e).toBe(edit)
+  })
+  it('a deleted record stays deleted, unless it was edited after', () => {
+    expect(mergeSplits({ splits: { e: exp({ at: 1 }) } }, { splitsGone: { e: 2 } }).splits).toEqual({})
+    expect(mergeSplits({ splits: { e: exp({ at: 3 }) } }, { splitsGone: { e: 2 } })).toMatchObject({ splits: { e: { at: 3 } }, splitsGone: {} })
+  })
+  it('keeps good records through cleaning unchanged and drops bad ones', () => {
+    const good = S(exp({ currency: 'USD', rate: 1.4, charged: 140, refRate: 1.3, skipMine: true, txnId: 'bank:1' }), pay({ rate: 1.4, txnId: 'bank:2' }))
+    good.t = { ...trip, cashRates: { USD: 1.45 } }
+    expect(sanitizeSplits(JSON.parse(JSON.stringify(good)), { x: 5, y: 'no' })).toEqual({ splits: good, splitsGone: { x: 5 } })
+    expect(sanitizeSplits({ a: { ...exp({}), id: 'a', amount: -5 }, b: { ...exp({}), id: 'b', currency: 'usd' }, c: null, d: { ...exp({}), id: 'zzz' } }, null).splits).toEqual({})
+  })
+})

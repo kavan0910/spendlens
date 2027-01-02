@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ME, isEmail, isPhone, sanitizeSplits, tripTotals, type SplitExpense, type SplitRec, type Splits, type SplitTrip } from '../split'
-import { mailLink, plain, requestMessage, smsLink } from '../splitMessage'
+import { emailModel, mailLink, plain, requestMessage, smsLink } from '../splitMessage'
+import { cleanEmail, emailHtml } from '../splitEmail'
 
 const trip: SplitTrip = { id: 't', kind: 'trip', at: 1, name: 'Road trip', home: 'CAD', createdAt: 1, fxFee: 2, people: [{ id: 'a', name: 'Ana', email: 'ana@example.com', phone: '+1 (555) 010-0100' }, { id: 'b', name: 'Ben' }] }
 const me = { id: 'profile', kind: 'profile' as const, at: 1, name: 'Sam', payTo: 'sam@example.com' }
@@ -33,8 +34,8 @@ describe('the request a friend gets', () => {
 
 Here is your part of Road trip:
 
-Dec 28, Diner (cash): US$10.00 = CA$14.00
-Dec 29, Grill (card):
+Dec 28, Diner: US$10.00 = CA$14.00
+Dec 29, Grill:
   Steak: CA$30.00 before tax, CA$4.50 tax, CA$34.50 after tax
   Nachos (your part, shared by 2): CA$5.00 before tax, CA$0.75 tax, CA$5.75 after tax
   Your total: CA$40.25
@@ -68,5 +69,23 @@ Sam`)
     expect(sanitizeSplits({ t, profile: me }, {}).splits).toEqual({ t, profile: me })
     expect(sanitizeSplits({ t: { ...trip, people: [{ id: 'a', name: 'Ana', email: 'x@y.com, z@y.com', phone: 'call me' }] } }, {}).splits.t).toMatchObject({ people: [{ id: 'a', name: 'Ana' }] })
     expect([isEmail('a@b.ca'), isEmail('a@b'), isEmail('a@b.ca\nBcc: c@d.ca'), isPhone('5550100'), isPhone('abc')]).toEqual([true, false, false, true, false])
+  })
+})
+
+describe('the designed email', () => {
+  const s = S(usd, bill), model = emailModel(s, trip, who(s, 'a'), me, 'Thanks for <b>driving</b>')
+  it('says the same as the message', () => {
+    const html = emailHtml(model)
+    for (const x of ['CA$56.25', 'sam@example.com', 'Diner', 'US$10.00', 'CA$14.00', 'Steak', 'CA$30.00 before tax', 'CA$4.50 tax', 'shared by 2', 'Currency exchange fee']) expect(html).toContain(x)
+    expect(html).toContain('&lt;b&gt;driving')
+    expect(html).not.toMatch(/<b>|<script|Ben|cash|card/)
+    expect(cleanEmail(JSON.parse(JSON.stringify(model)))).toEqual(model)
+    expect(cleanEmail({ ...model, lines: 'x' })).toBeNull()
+  })
+  it('leaves out records of what friends paid and what was only mine', () => {
+    const more = S(usd, bill, { ...usd, id: 'r', description: 'Ana paid tolls', paidBy: 'a', split: { mode: 'equal', among: ['a'] } } as SplitRec, { ...usd, id: 'm', description: 'My souvenir', split: { mode: 'equal', among: [ME] } } as SplitRec)
+    expect(who(more, 'a').balance).toBe(who(s, 'a').balance)
+    expect(emailModel(more, trip, who(more, 'a'), me, 'Thanks for <b>driving</b>')).toEqual(model)
+    expect(requestMessage(more, trip, who(more, 'a'), me).text).not.toMatch(/tolls|souvenir/)
   })
 })

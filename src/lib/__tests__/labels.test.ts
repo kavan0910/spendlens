@@ -80,3 +80,12 @@ describe('retired catch-all rules', () => {
     expect(s.txns[0].manual).toBeFalsy()
   })
 })
+
+describe('card purchases the bank labels as transfers', () => {
+  const out = { primary: 'TRANSFER_OUT', detailed: 'TRANSFER_OUT_OTHER_TRANSFER_OUT' }
+  it('count as spending; card loads and real transfers do not', () => {
+    expect(categoryFor('Merchant Transaction', -20, out, {})).toBe('Other')
+    expect(categoryFor('Card Load', 20, { primary: 'TRANSFER_IN', detailed: 'TRANSFER_IN_OTHER_TRANSFER_IN' }, {})).toBe('Transfers')
+    expect(categoryFor('Transfer to savings', -20, out, {})).toBe('Transfers')
+  })
+})

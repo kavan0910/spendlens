@@ -325,12 +325,12 @@ export function createMailer(env: Env, getRecipients?: () => string[] | null) {
       return deliver(onlyTo ?? recipients(), buildSignalEmail(alert))
     },
     /** A personal email to one person, with replies going to you. Throws when it could not be handed to the mail server. */
-    async sendPersonal(m: { to: string; subject: string; text: string; replyTo?: string; fromName?: string }) {
+    async sendPersonal(m: { to: string; subject: string; text: string; html?: string; attachments?: { filename: string; content: Buffer; contentType: string; cid?: string }[]; replyTo?: string; fromName?: string }) {
       const t = await getTransporter()
       if (!t) throw new Error('Email is not set up')
       const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-      const html = `<div style="font:15px/1.55 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#0f172a;max-width:620px"><h2 style="font-size:20px;margin:0 0 16px">${esc(m.subject)}</h2><div style="white-space:pre-wrap">${esc(m.text)}</div></div>`
-      await t.sendMail({ from: m.fromName ? { name: m.fromName, address: sender } : sender, to: m.to, replyTo: m.replyTo || sender, subject: m.subject, text: m.text, html })
+      const html = m.html ?? `<div style="font:15px/1.55 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#0f172a;max-width:620px"><h2 style="font-size:20px;margin:0 0 16px">${esc(m.subject)}</h2><div style="white-space:pre-wrap">${esc(m.text)}</div></div>`
+      await t.sendMail({ from: m.fromName ? { name: m.fromName, address: sender } : sender, to: m.to, replyTo: m.replyTo || sender, subject: m.subject, text: m.text, html, ...(m.attachments ? { attachments: m.attachments } : {}) })
     },
     sendNotice: (subject: string, text: string, to?: string[]) => deliver(to ?? recipients(), { subject, text }),
   }

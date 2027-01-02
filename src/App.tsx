@@ -348,7 +348,7 @@ export default function App() {
     return (
       <div className="wrap">
         <Header currency={wanted} setCurrency={setCurrency} tabs={tabs}>{navButtons}</Header>
-        <main id="main">{view === 'split' ? <Split splits={splits} txns={txns} home={home} apiKey={apiKey} onSave={saveSplits} prefillTxn={splitAsk.txn} openExpense={splitAsk.expense} onTaken={() => setSplitAsk({})} say={say} /> : view === 'admin' ? <Admin /> : view === 'trading' ? <Trading base={home} /> : view === 'couch' ? <Couch /> : view === 'trips' ? <Trips apiKey={apiKey} onOpenChat={() => setChat(true)} /> : <Markets />}</main>
+        <main id="main">{view === 'split' ? <Split splits={splits} txns={txns} bills={bills} feed={{ items: bank.items.map(i => ({ name: i.institution.name, newest: i.newest })), busy: bank.syncing || bank.checking, check: () => { bank.refresh() } }} home={home} apiKey={apiKey} onSave={saveSplits} prefillTxn={splitAsk.txn} openExpense={splitAsk.expense} onTaken={() => setSplitAsk({})} say={say} /> : view === 'admin' ? <Admin /> : view === 'trading' ? <Trading base={home} /> : view === 'couch' ? <Couch /> : view === 'trips' ? <Trips apiKey={apiKey} onOpenChat={() => setChat(true)} /> : <Markets />}</main>
         <Footer />
         {toast && <div className="toast">{toast}</div>}
         <Accounts open={accounts} onClose={() => { setAccounts(false); bank.clearSignin() }} bank={bank} fmt={$.full} txns={txns} swCsv={state.swCsv ?? null} onSwCsv={setSwCsv} />

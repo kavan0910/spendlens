@@ -6,12 +6,17 @@ import { createSyncer } from './sync.ts'
 import { createSplitwise, SplitwiseError, type SplitwiseClient } from './splitwise.ts'
 import { createMarket } from './market.ts'
 import { combine, sanitizeSettings } from './settings.ts'
+import { isEmail } from '../src/lib/split.ts'
 import type { Reconnector } from './reconnect.ts'
 import type { BankTxn, Item, SplitwiseData, Store } from './store.ts'
 
 const BILL_MAX_B64 = Math.ceil(8 * 1024 * 1024 / 3) * 4
 
-export interface BankApiDeps { store: Store; plaid: PlaidProvider | null; demo: Provider; now?: () => number; market?: ReturnType<typeof createMarket>; splitwise?: SplitwiseClient; reconnect?: Reconnector }
+/** Sends a split request to a friend (see markets/mailer.ts). */
+export interface Mail { configured: () => boolean; sendPersonal: (m: { to: string; subject: string; text: string; replyTo?: string; fromName?: string }) => Promise<void> }
+const MAIL_PER_HOUR = 30
+
+export interface BankApiDeps { store: Store; plaid: PlaidProvider | null; demo: Provider; now?: () => number; market?: ReturnType<typeof createMarket>; splitwise?: SplitwiseClient; reconnect?: Reconnector; mail?: Mail }
 
 export const summary = (i: Item) => ({
   id: i.id, provider: i.provider, institution: i.institution, accounts: i.accounts,
@@ -26,8 +31,9 @@ export const swSummary = (s: SplitwiseData | undefined) => s
   ? { connected: true, name: s.name, currency: s.currency, lastSync: s.lastSync, status: s.status, error: s.error, count: Object.keys(s.records).length }
   : { connected: false as const }
 
-export function createBankApi({ store, plaid, demo, now = Date.now, market = createMarket(), splitwise = createSplitwise(), reconnect }: BankApiDeps) {
+export function createBankApi({ store, plaid, demo, now = Date.now, market = createMarket(), splitwise = createSplitwise(), reconnect, mail }: BankApiDeps) {
   const { providerOf, syncOne, syncInvest, syncSplitwise, refreshOne } = createSyncer({ store, plaid, demo, now, splitwise })
+  let mailed: number[] = []   // when recent split requests went out: a stuck button must not flood a friend
   const investPayload = () => ({
     historyAvailable: market.hasHistory,
     items: Object.values(store.data.items).filter(i => i.invest).map(i => ({ id: i.id, name: i.institution.name, provider: i.provider, ...i.invest! })),
@@ -122,6 +128,21 @@ export function createBankApi({ store, plaid, demo, now = Date.now, market = cre
       store.save()
       return ok({ settings: merged, updatedAt: store.data.settings.updatedAt })
     }
+    // ask a friend to pay you back: one recipient, only when you press Send
+    if (method === 'GET' && path === '/split/email') return ok({ configured: !!mail?.configured() })
+    if (method === 'POST' && path === '/split/email') {
+      if (!mail?.configured()) return fail(503, 'Email is not set up in SpendLens')
+      const line = (x: unknown, max: number) => (typeof x === 'string' ? x.replace(/[\r\n]+/g, ' ').trim().slice(0, max) : '')
+      const to = body?.to, replyTo = body?.replyTo, subject = line(body?.subject, 200), text = typeof body?.text === 'string' ? body.text.trim() : ''
+      if (!isEmail(to) || (replyTo && !isEmail(replyTo))) return fail(400, 'That email address does not look right')
+      if (!subject || !text || text.length > 50_000) return fail(400, 'The message is empty or too long')
+      mailed = mailed.filter(t => now() - t < 3600e3)
+      if (mailed.length >= MAIL_PER_HOUR) return fail(429, 'Too many emails in the last hour. Try again later')
+      mailed.push(now())
+      try { await mail.sendPersonal({ to, subject, text, ...(replyTo ? { replyTo } : {}), ...(line(body?.fromName, 60) ? { fromName: line(body.fromName, 60) } : {}) }) }
+      catch (e) { console.error(`[split] email failed: ${(e as Error).message}`); return fail(502, 'The email could not be sent. Check the email settings, or message them instead') }
+      return ok({ ok: true })
+    }
     if (method === 'GET' && path === '/invest') return ok(investPayload())
     if (method === 'POST' && path === '/invest/refresh') {
       const targets = body?.itemId ? items.filter(i => i.id === body.itemId) : items
@@ -143,8 +164,11 @@ export function createBankApi({ store, plaid, demo, now = Date.now, market = cre
     if (method === 'GET' && path === '/market/fx') {
       const from = (query.get('from') ?? '').toUpperCase(), to = (query.get('to') ?? '').toUpperCase()
       if (!/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(to)) return fail(400, 'from and to must be 3-letter currency codes')
+      const date = query.get('date')
+      // 1999-01-04 is the first day of the reference rates; the round trip rejects days like 02-30
+      if (date !== null && !(/^\d{4}-\d{2}-\d{2}$/.test(date) && date >= '1999-01-04' && new Date(`${date}T00:00:00Z`).toJSON()?.startsWith(date))) return fail(400, 'date must be YYYY-MM-DD, 1999-01-04 or later')
       if (from === to) return ok({ rate: 1, date: '' })
-      try { return ok(await market.fx(from, to)) } catch (e) { return fail(502, (e as Error).message) }
+      try { return ok(await market.fx(from, to, date ?? undefined)) } catch (e) { return fail(502, (e as Error).message) }
     }
     if (method === 'GET' && path === '/market/history') {
       const t = (query.get('t') ?? '').slice(0, 20)

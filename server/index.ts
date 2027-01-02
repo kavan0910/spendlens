@@ -5,6 +5,7 @@ import { createPlaid } from './plaid.ts'
 import { createSplitwise } from './splitwise.ts'
 import { createMarket } from './market.ts'
 import { createStore } from './store.ts'
+import { createMailer } from './markets/mailer.ts'
 import { createMarketsApi } from './markets/api.ts'
 import { createMarketsStore } from './markets/store.ts'
 import { createTradingApi } from './trading.ts'
@@ -22,7 +23,7 @@ export function buildBankDeps(env: Record<string, string>, root = process.cwd())
         redirectUri: env.PLAID_REDIRECT_URI || undefined,
       })
     : null
-  return { store, plaid, demo: createDemo(), splitwise: createSplitwise(), market: createMarket({ avKey: env.ALPHAVANTAGE_KEY || undefined, finnhubKey: env.FINNHUB_KEY || undefined, finnhubBase: env.FINNHUB_BASE_URL || undefined, cacheFile: join(root, 'server', 'data', 'market-cache.json') }) }
+  return { store, plaid, mail: createMailer(env), demo: createDemo(), splitwise: createSplitwise(), market: createMarket({ avKey: env.ALPHAVANTAGE_KEY || undefined, finnhubKey: env.FINNHUB_KEY || undefined, finnhubBase: env.FINNHUB_BASE_URL || undefined, cacheFile: join(root, 'server', 'data', 'market-cache.json') }) }
 }
 
 export function buildBankApi(env: Record<string, string>, root = process.cwd()) {

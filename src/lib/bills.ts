@@ -2,13 +2,15 @@ import { readBill } from './llm'
 import { invest } from './bank'
 
 /** Items bought in one transaction. Purely a record: never read by any total, balance or chart. */
-export interface BillItem { name: string; qty: number; price: number }
+export interface BillItem { name: string; qty: number; price: number; untaxed?: boolean }
 export interface Bill {
   merchant: string
   date: string
   currency: string
   items: BillItem[]
   tax: number
+  tip?: number        // read from the bill; used when splitting it
+  discount?: number
   total: number
   note?: string
   hasImage?: boolean
@@ -22,11 +24,11 @@ export function parseBill(raw: string): Omit<Bill, 'at' | 'hasImage'> {
   let j: any
   try { j = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, '').trim()) } catch { throw new Error('Could not read this bill. Try a clearer, well-lit photo.') }
   const items: BillItem[] = (Array.isArray(j?.items) ? j.items : [])
-    .map((i: any) => ({ name: String(i?.name ?? '').trim(), qty: Math.max(1, num(i?.qty) || 1), price: num(i?.price) }))
+    .map((i: any) => ({ name: String(i?.name ?? '').trim(), qty: Math.max(1, num(i?.qty) || 1), price: num(i?.price), ...(i?.taxed === false ? { untaxed: true } : {}) }))
     .filter((i: BillItem) => i.name)
   if (!items.length) throw new Error('No purchased items were found on this image. Is it a bill or receipt?')
   const total = num(j.total) || Math.round(items.reduce((a, i) => a + i.price, 0) * 100) / 100
-  return { merchant: String(j.merchant ?? '').trim(), date: /^\d{4}-\d{2}-\d{2}$/.test(j.date ?? '') ? j.date : '', currency: String(j.currency ?? '').trim().toUpperCase().slice(0, 3), items, tax: num(j.tax), total }
+  return { merchant: String(j.merchant ?? '').trim(), date: /^\d{4}-\d{2}-\d{2}$/.test(j.date ?? '') ? j.date : '', currency: String(j.currency ?? '').trim().toUpperCase().slice(0, 3), items, tax: num(j.tax), ...(num(j.tip) ? { tip: num(j.tip) } : {}), ...(num(j.discount) ? { discount: Math.abs(num(j.discount)) } : {}), total }
 }
 
 const toBase64 = (buf: ArrayBuffer) => { let s = ''; const b = new Uint8Array(buf); for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s) }

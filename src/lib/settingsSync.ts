@@ -3,6 +3,7 @@ import { RETIRED_KEYS, hadRetiredKey, merchantOf, type Category } from './catego
 import type { Txn } from './types'
 import type { Persisted } from './store'
 import type { Bill } from './bills'
+import { mergeSplits, type Splits } from './split'
 
 /** The choices that must be the same on every device. Transactions themselves come from the server; these are YOUR decisions about them. */
 export interface Settings {
@@ -17,14 +18,19 @@ export interface Settings {
   removed?: string[]                  // hand-added ones you deleted
   bills?: Record<string, Bill>        // bills attached to transactions (the photos are stored on the server separately)
   billsGone?: Record<string, number>  // when a bill was removed, so another device does not bring it back
+  splits?: Splits                     // shared trip expenses and repayments (see split.ts)
+  splitsGone?: Record<string, number> // when a split record was removed, so another device does not bring it back
 }
+
+/** JSON with object keys in a fixed order: the server rebuilds split records with another key order, which is not a change. */
+export const stable = (v: unknown) => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b))) : x))
 
 export const isHand = (t: Pick<Txn, 'id'>) => t.id.startsWith('manual:')
 
-export function extractSettings(s: Pick<Persisted, 'rules' | 'customCategories' | 'fx' | 'netDeposits' | 'currency' | 'txns' | 'goals'> & { removedManual?: string[]; bills?: Record<string, Bill>; billsGone?: Record<string, number> }): Settings {
+export function extractSettings(s: Pick<Persisted, 'rules' | 'customCategories' | 'fx' | 'netDeposits' | 'currency' | 'txns' | 'goals'> & { removedManual?: string[]; bills?: Record<string, Bill>; billsGone?: Record<string, number>; splits?: Splits; splitsGone?: Record<string, number> }): Settings {
   const overrides: Record<string, string> = {}
   for (const t of s.txns) if (t.manual) overrides[t.id] = t.category
-  return { rules: s.rules, customCategories: s.customCategories, fx: s.fx, netDeposits: s.netDeposits ?? {}, goals: s.goals ?? {}, overrides, currency: s.currency, added: s.txns.filter(isHand), removed: s.removedManual ?? [], bills: s.bills ?? {}, billsGone: s.billsGone ?? {} }
+  return { rules: s.rules, customCategories: s.customCategories, fx: s.fx, netDeposits: s.netDeposits ?? {}, goals: s.goals ?? {}, overrides, currency: s.currency, added: s.txns.filter(isHand), removed: s.removedManual ?? [], bills: s.bills ?? {}, billsGone: s.billsGone ?? {}, splits: s.splits ?? {}, splitsGone: s.splitsGone ?? {} }
 }
 
 /**
@@ -76,8 +82,10 @@ export function applySettings<T extends Persisted>(s0: T, remote: Settings): T {
   // a bill missing from the server copy is kept (an older app version may have saved without bills); only a newer removal drops it
   const { bills, billsGone } = mergeBills({ bills: s.bills ?? {}, billsGone: s.billsGone ?? {} }, { bills: remote.bills ?? {}, billsGone: remote.billsGone ?? {} })
   const billsChanged = !same(bills, s.bills ?? {}) || !same(billsGone, s.billsGone ?? {})
-  const next = { ...s, bills: billsChanged ? bills : s.bills, billsGone: billsChanged ? billsGone : s.billsGone, txns: handChanged ? [...kept, ...incoming] : txns, removedManual: same(removedManual, s.removedManual ?? []) ? s.removedManual : removedManual, rules: r.rules, customCategories: r.customCategories, fx: r.fx, netDeposits: r.netDeposits, goals: r.goals ?? s.goals ?? {}, currency: r.currency || s.currency }
-  if (!changed && !handChanged && !billsChanged && next.removedManual === s.removedManual && same(s.rules, r.rules) && same(s.customCategories, r.customCategories) && same(s.fx, r.fx) && same(s.netDeposits ?? {}, r.netDeposits) && same(s.goals ?? {}, r.goals ?? s.goals ?? {}) && s.currency === next.currency) return s
+  const split = mergeSplits(s, remote)
+  const splitsChanged = stable(split) !== stable({ splits: s.splits ?? {}, splitsGone: s.splitsGone ?? {} })
+  const next = { ...s, splits: splitsChanged ? split.splits : s.splits, splitsGone: splitsChanged ? split.splitsGone : s.splitsGone, bills: billsChanged ? bills : s.bills, billsGone: billsChanged ? billsGone : s.billsGone, txns: handChanged ? [...kept, ...incoming] : txns, removedManual: same(removedManual, s.removedManual ?? []) ? s.removedManual : removedManual, rules: r.rules, customCategories: r.customCategories, fx: r.fx, netDeposits: r.netDeposits, goals: r.goals ?? s.goals ?? {}, currency: r.currency || s.currency }
+  if (!changed && !handChanged && !billsChanged && !splitsChanged && next.removedManual === s.removedManual && same(s.rules, r.rules) && same(s.customCategories, r.customCategories) && same(s.fx, r.fx) && same(s.netDeposits ?? {}, r.netDeposits) && same(s.goals ?? {}, r.goals ?? s.goals ?? {}) && s.currency === next.currency) return s
   return next
 }
 

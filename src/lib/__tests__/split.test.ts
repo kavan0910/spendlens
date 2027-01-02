@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { summarize } from '../analytics'
 import { applyFx } from '../fx'
-import { ME, allocate, applySplits, homeShares, homeTotal, mergeSplits, nativeShares, paymentHome, personInUse, personRate, sanitizeSplits, tripIds, tripTotals, type SplitExpense, type SplitPayment, type SplitRec, type Splits, type SplitTrip } from '../split'
+import { ME, allocate, groupsOf, itemBill, applySplits, homeShares, homeTotal, mergeSplits, nativeShares, paymentHome, personInUse, personRate, sanitizeSplits, tripIds, tripTotals, type SplitExpense, type SplitPayment, type SplitRec, type Splits, type SplitTrip } from '../split'
 import type { Txn } from '../types'
 
 const trip: SplitTrip = { id: 't', kind: 'trip', at: 1, name: 'Road trip', home: 'CAD', createdAt: 1, people: [{ id: 'a', name: 'Ana' }, { id: 'b', name: 'Ben' }, { id: 'c', name: 'Cal' }] }
@@ -143,5 +143,51 @@ describe('syncing devices', () => {
     good.t = { ...trip, cashRates: { USD: 1.45 } }
     expect(sanitizeSplits(JSON.parse(JSON.stringify(good)), { x: 5, y: 'no' })).toEqual({ splits: good, splitsGone: { x: 5 } })
     expect(sanitizeSplits({ a: { ...exp({}), id: 'a', amount: -5 }, b: { ...exp({}), id: 'b', currency: 'usd' }, c: null, d: { ...exp({}), id: 'zzz' } }, null).splits).toEqual({})
+  })
+})
+
+describe('a scanned bill, item by item', () => {
+  const bill = (o: object = {}) => ({ mode: 'items' as const, tax: 7.8, items: [{ name: 'Steak', price: 40, who: ['a'] }, { name: 'Pasta', price: 20, who: ['b'] }, { name: 'Nachos', price: 15, who: [ME, 'a', 'b'] }, { name: 'Milk', price: 5, who: ['c'], untaxed: true }], ...o })
+  it('gives each person their items before and after tax', () => {
+    const b = itemBill(bill())
+    expect(b).toMatchObject({ before: 8000, tax: 780, after: 8780, unassigned: [], problem: null })
+    expect(b.items.map(i => [i.before, i.tax, i.after])).toEqual([[4000, 416, 4416], [2000, 208, 2208], [1500, 156, 1656], [500, 0, 500]])
+    expect(b.people.a).toMatchObject({ before: 4500, tax: 468, after: 4968 })
+    expect(b.people.c).toMatchObject({ before: 500, tax: 0, after: 500 })
+    expect(nativeShares(exp({ amount: 87.8, split: bill() }))).toEqual({ me: 552, a: 4968, b: 2760, c: 500 })
+  })
+  it('tip and discounts follow the price of each item', () => {
+    expect(itemBill(bill({ extra: 16 })).people.a.extra).toBe(900)
+    expect(itemBill(bill({ extra: -8 })).people.c).toMatchObject({ extra: -50, after: 450 })
+  })
+  it('people always add up to the bill to the cent, whatever the prices', () => {
+    for (let n = 1; n < 300; n++) {
+      const rule = { mode: 'items' as const, tax: n * 0.37 % 9, extra: (n % 7) - 2, items: Array.from({ length: 1 + n % 6 }, (_, i) => ({ name: `i${i}`, price: 3 + (n * 7.13 * (i + 1)) % 40, who: all.slice(0, 1 + (n + i) % 4), untaxed: i > 0 && (n + i) % 3 === 0 })) }
+      const b = itemBill(rule), sum = Object.values(b.people).reduce((a, p) => a + p.after, 0)
+      expect(sum).toBe(b.after)
+      for (const p of Object.values(b.people)) expect(p.before + p.tax + p.extra).toBe(p.after)
+      expect(nativeShares(exp({ amount: b.after / 100, split: rule }))).not.toBeNull()
+    }
+  })
+  it('is refused until every item has someone and the total matches', () => {
+    const open = bill({ items: [{ name: 'Steak', price: 40, who: [] }], tax: 0 })
+    expect(itemBill(open).unassigned).toEqual([0])
+    expect(nativeShares(exp({ amount: 40, split: open }))).toBeNull()
+    expect(nativeShares(exp({ amount: 90, split: bill() }))).toBeNull()
+    expect(itemBill(bill({ items: [{ name: 'Milk', price: 5, who: ['a'], untaxed: true }] })).problem).toBe('no-taxed-item')
+  })
+  it('converts a USD bill and only my items are my spending', () => {
+    const s = S(exp({ amount: 87.8, currency: 'USD', refRate: 1.4, split: bill() }))
+    expect(person(s, 'a').balance).toBe(6955)
+    expect(tripTotals(s, trip).owed + tripTotals(s, trip).mine).toBe(12292)
+    expect(summarize(applySplits([], s)).spend).toBeCloseTo(7.73)
+    expect(personInUse(s, 't', 'c')).toBe(true)
+  })
+  it('bills and groups survive saving', () => {
+    const g = { id: 'g', kind: 'group' as const, at: 2, name: 'Road crew', people: trip.people }
+    const s = { ...S(exp({ amount: 87.8, hasImage: true, split: bill({ extra: 1 }) })), g }
+    expect(sanitizeSplits(JSON.parse(JSON.stringify(s)), {}).splits).toEqual(s)
+    expect(groupsOf(s)).toEqual([g])
+    expect(applySplits([], { g })).toEqual([])
   })
 })

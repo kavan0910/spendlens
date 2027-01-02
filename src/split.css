@@ -1,0 +1,86 @@
+/* Split tab: only what the shared cards, drawer and form classes do not cover */
+.split h3 { overflow-wrap: anywhere; }
+.sp-trip { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-75); }
+.sp-trip h3 { margin-right: auto; }
+.sp-trip select { margin-right: auto; max-width: 100%; }
+.sp-headline { margin: var(--sp-200) 0 var(--sp-50); font: 600 30px/36px var(--font); }
+.split .card .stats { margin-top: var(--sp-200); }
+
+.sp-friend { display: flex; flex-direction: column; gap: var(--sp-100); }
+.sp-owes { display: grid; overflow-wrap: anywhere; }
+.sp-owes > b { font-size: 24px; line-height: 32px; }
+.sp-parts { margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: 13px; line-height: 20px; }
+.sp-wait { color: var(--amber); }
+.sp-friend > .chips-row { margin-top: auto; }
+.sp-copy { width: 100%; }
+
+.sp-list { margin: var(--sp-100) 0 0; padding: 0; list-style: none; }
+.sp-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: start; gap: var(--sp-100); padding: var(--sp-100) 0; border-bottom: 1px solid var(--line); }
+.sp-what { display: grid; justify-items: start; gap: var(--sp-25); min-width: 0; overflow-wrap: anywhere; }
+.sp-amt { display: grid; justify-items: end; gap: var(--sp-25); text-align: right; }
+.sp-acts { display: flex; }
+
+.sp-form { display: grid; gap: var(--sp-100); }
+.sp-form > .btn { justify-self: start; }
+.sp-form fieldset { display: grid; gap: var(--sp-75); min-width: 0; margin: 0; padding: var(--sp-100) 0 0; border: 0; border-top: 1px solid var(--line); }
+.sp-form legend { padding: 0; font: 600 14px/20px var(--font); }
+.sp-form fieldset .btn { justify-self: start; }
+.split input[type=date] { padding: 0 var(--sp-100); }
+.sp-field { display: grid; gap: var(--sp-50); color: var(--muted); font-size: 13px; }
+.sp-form input[readonly], .sp-form select:disabled { color: var(--muted); background-color: var(--s2); }
+.sp-person, .sp-exact { display: flex; align-items: center; gap: var(--sp-75); }
+.sp-person input { flex: 1; min-width: 0; }
+.sp-friend-row { display: grid; gap: var(--sp-50); }
+.sp-link { justify-self: start; min-height: 28px; padding: 0; border: 0; background: none; color: var(--accent-ink); font: 500 13px/20px var(--font); text-decoration: underline; cursor: pointer; }
+.split input[type=email], .split input[type=tel] { min-height: 36px; padding: 0 var(--sp-100); border: 1px solid var(--line-hover); border-radius: var(--r-lg); background: var(--s1); color: var(--text); }
+.sp-message { width: 100%; resize: vertical; }
+.sp-send { display: grid; gap: var(--sp-75); }
+.sp-send .btn { justify-content: center; overflow-wrap: anywhere; }
+.sp-send p { margin: 0; }
+.sp-exact > span { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.sp-exact input { width: 112px; text-align: right; }
+.sp-check { display: flex; align-items: center; gap: var(--sp-75); min-height: 36px; cursor: pointer; }
+.sp-check .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.sp-check input { flex: none; }
+.sp-pick { padding: var(--sp-50) 0; border-bottom: 1px solid var(--line); }
+.sp-pick small { display: block; }
+.sp-sticky { position: sticky; bottom: calc(-1 * var(--sp-200)); padding: var(--sp-100) 0; background: var(--s1); }
+
+.split-tag { margin-left: var(--sp-75); cursor: pointer; vertical-align: middle; }
+
+/* a bill, item by item */
+.sp-groups { margin-top: var(--sp-200); }
+.sp-list li.sp-group { grid-template-columns: minmax(0, 1fr) auto; }
+.sp-items, .sp-who ul, .sp-details ul { margin: 0; padding: 0; list-style: none; }
+.sp-items { display: grid; gap: var(--sp-75); }
+.sp-items li { display: grid; gap: var(--sp-75); min-width: 0; padding: var(--sp-100); border: 1px solid var(--line); border-radius: var(--r-lg); }
+.sp-items li.missing { border-color: var(--amber); }
+.sp-item-top { display: flex; align-items: center; gap: var(--sp-75); }
+.sp-item-top input { flex: 1; min-width: 0; }
+.sp-item-top input.sp-price { flex: 0 0 96px; text-align: right; }
+.sp-chips, .sp-item-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-75); }
+.sp-chip { max-width: 100%; min-height: 36px; padding: 0 var(--sp-100); overflow-wrap: anywhere; border: 1px solid var(--line-hover); border-radius: var(--r-full); background: transparent; color: var(--muted); font: 500 13px/20px var(--font); cursor: pointer; }
+.sp-chip.on { background: var(--text); border-color: var(--text); color: var(--on-inv); }
+.sp-totals { display: grid; gap: var(--sp-25); margin: 0; }
+.sp-totals div { display: flex; justify-content: space-between; gap: var(--sp-100); }
+.sp-totals dt { color: var(--muted); }
+.sp-totals dd { margin: 0; }
+.sp-totals .total { border-top: 1px solid var(--line); font-weight: 600; }
+.sp-who { display: grid; gap: var(--sp-50); padding: var(--sp-100); border-radius: var(--r-lg); background: var(--s2); font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
+.sp-who li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--sp-100); }
+.sp-details { min-width: 0; font-size: 13px; }
+.sp-details summary { min-height: 28px; color: var(--accent-ink); text-decoration: underline; cursor: pointer; }
+.sp-list .sp-details li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; padding: var(--sp-50) 0; }
+
+@media (max-width: 640px) {
+  .sp-headline { font-size: 24px; line-height: 32px; }
+  .sp-list li { grid-template-columns: minmax(0, 1fr) auto; }
+  .sp-acts { grid-column: 1 / -1; justify-content: flex-end; }
+  .split .btn, .split .seg button, .split select, .split input[type=text], .split input[type=search], .split input[type=date], .split .sp-check, .split button.tag { min-height: 44px; }
+  .split .icon { width: 44px; height: 44px; }
+  .split-tag { min-height: 44px; }
+  .split .sp-chip, .split .sp-details summary, .split .sp-link, .split input[type=email], .split input[type=tel] { min-height: 44px; }
+  .split input[type=email], .split input[type=tel] { font-size: 16px; }
+  .sp-details summary { display: flex; align-items: center; }
+  .sp-item-top input.sp-price { flex-basis: 84px; }
+}

@@ -17,6 +17,12 @@ describe('parseBill', () => {
     expect(b.date).toBe('')
   })
 
+  it('reads tip, discount and tax-free lines when they are there', () => {
+    const b = parseBill(JSON.stringify({ items: [{ name: 'Milk', price: 4, taxed: false }, { name: 'Soap', price: 6, taxed: true }], tax: 0.78, tip: 2, discount: -1, total: 11.78 }))
+    expect(b.items).toEqual([{ name: 'Milk', qty: 1, price: 4, untaxed: true }, { name: 'Soap', qty: 1, price: 6 }])
+    expect(b).toMatchObject({ tip: 2, discount: 1 })
+  })
+
   it('rejects images that are not bills', () => {
     expect(() => parseBill('{"items":[]}')).toThrow(/No purchased items/)
     expect(() => parseBill('not json')).toThrow(/Could not read/)

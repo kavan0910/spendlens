@@ -11,9 +11,20 @@ import type { Txn } from './types.ts'
  */
 export const ME = 'me'
 export type Method = 'card' | 'cash'
-export interface SplitPerson { id: string; name: string }
-export interface SplitTrip { id: string; kind: 'trip'; at: number; name: string; home: string; people: SplitPerson[]; cashRates?: Record<string, number>; createdAt: number }
+export interface SplitPerson { id: string; name: string; email?: string; phone?: string }
+/** You, as friends see you in a request: the name to sign with and the email they send the e-Transfer to. One record, id "profile". */
+export interface SplitProfile { id: string; kind: 'profile'; at: number; name: string; payTo: string }
+export const PROFILE = 'profile'
+export type Asked = { at: number; via: 'email' | 'message'; amount: number }   // the last time you asked someone to pay, and for how much (home cents)
+export interface SplitTrip { id: string; kind: 'trip'; at: number; name: string; home: string; people: SplitPerson[]; cashRates?: Record<string, number>; createdAt: number
+  fxFee?: number                     // home currency, added once to each friend who owes anything in a foreign currency
+  asked?: Record<string, Asked> }
+/** A group you travel or eat out with often. Starting a trip from it copies the people, keeping their ids. */
+export interface SplitGroup { id: string; kind: 'group'; at: number; name: string; people: SplitPerson[] }
+/** One line of a bill: `price` is the whole line before tax, `who` shares it equally, `untaxed` lines carry no tax (many groceries). */
+export interface SplitItem { name: string; price: number; who: string[]; untaxed?: boolean }
 export type SplitRule = { mode: 'equal'; among: string[] } | { mode: 'exact'; amounts: Record<string, number> }   // exact: in the expense's currency
+  | { mode: 'items'; items: SplitItem[]; tax: number; extra?: number }   // extra: tip and fees minus discounts, spread over every item by price
 export interface SplitExpense {
   id: string; kind: 'expense'; at: number; tripId: string; date: string; description: string
   amount: number            // positive, in `currency`
@@ -22,10 +33,11 @@ export interface SplitExpense {
   charged?: number          // what your card really took, in the home currency
   rate?: number             // a rate you typed: home currency per 1 unit
   refRate?: number          // reference rate on the day of the expense, saved once
+  hasImage?: boolean        // the bill photo is stored under billKey(id)
   skipMine?: boolean        // do not count your share as spending (for example the cash withdrawal already counts)
 }
 export interface SplitPayment { id: string; kind: 'payment'; at: number; tripId: string; personId: string; date: string; amount: number; currency: string; method: 'etransfer' | 'cash' | 'other'; rate?: number; txnId?: string }
-export type SplitRec = SplitTrip | SplitExpense | SplitPayment
+export type SplitRec = SplitTrip | SplitExpense | SplitPayment | SplitGroup | SplitProfile
 export type Splits = Record<string, SplitRec>
 
 export const newId = (kind: SplitRec['kind']) => `${kind}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
@@ -43,6 +55,40 @@ export function allocate(total: number, weights: Record<string, number>): Record
   return Object.fromEntries(parts.map(p => [p.id, p.f]))
 }
 
+/** Same as allocate, for a total that can be negative (a discount). */
+const spread = (total: number, weights: Record<string, number>) => (total < 0 ? Object.fromEntries(Object.entries(allocate(-total, weights)).map(([k, v]) => [k, -v])) : allocate(total, weights)) as Record<string, number>
+
+export interface ItemLine { index: number; name: string; before: number; tax: number; extra: number; after: number; sharedBy: number }   // cents
+export interface PersonBill { before: number; tax: number; extra: number; after: number; lines: ItemLine[] }
+export interface ItemBill { before: number; tax: number; extra: number; after: number; items: Omit<ItemLine, 'sharedBy'>[]; people: Record<string, PersonBill>; unassigned: number[]; problem: 'empty' | 'no-taxed-item' | 'negative' | null }
+/**
+ * Works a bill out item by item, in cents. Tax is spread over the taxed items by price, tip and discounts over every item,
+ * and each item (with its own tax) is then shared by the people on it. So every person's parts add up to the bill exactly.
+ */
+export function itemBill(rule: Extract<SplitRule, { mode: 'items' }>): ItemBill {
+  const price = rule.items.map(i => cents(i.price)), tax = cents(rule.tax), extra = cents(rule.extra ?? 0)
+  const by = (ok: (i: number) => boolean) => Object.fromEntries(price.map((c, i) => [String(i), ok(i) ? Math.max(0, c) : 0]))
+  const taxOf = spread(tax, by(i => !rule.items[i].untaxed)), extraOf = spread(extra, by(() => true))
+  const items = rule.items.map((it, i) => { const t = taxOf[i] ?? 0, x = extraOf[i] ?? 0; return { index: i, name: it.name, before: price[i], tax: t, extra: x, after: price[i] + t + x } })
+  const people: Record<string, PersonBill> = {}, unassigned: number[] = []
+  rule.items.forEach((it, i) => {
+    const who = [...new Set(it.who)]
+    if (!who.length) { if (price[i]) unassigned.push(i); return }
+    const w = Object.fromEntries(who.map(p => [p, 1]))
+    const [b, t, x] = [price[i], items[i].tax, items[i].extra].map(c => spread(c, w))
+    for (const p of who) {
+      const l: ItemLine = { index: i, name: it.name, before: b[p] ?? 0, tax: t[p] ?? 0, extra: x[p] ?? 0, after: (b[p] ?? 0) + (t[p] ?? 0) + (x[p] ?? 0), sharedBy: who.length }
+      const o = (people[p] ??= { before: 0, tax: 0, extra: 0, after: 0, lines: [] })
+      o.before += l.before; o.tax += l.tax; o.extra += l.extra; o.after += l.after; o.lines.push(l)
+    }
+  })
+  const before = price.reduce((a, c) => a + c, 0), sum = (k: 'tax' | 'extra') => items.reduce((a, i) => a + i[k], 0)
+  const problem = !(before > 0) ? 'empty' : tax < 0 || Object.values(people).some(p => p.after < 0) ? 'negative' : sum('tax') !== tax ? 'no-taxed-item' : null
+  return { before, tax, extra, after: before + tax + extra, items, people, unassigned, problem }
+}
+/** Where the photo of an expense's bill is stored (same key as its dashboard row). */
+export const billKey = (expenseId: string) => `split:${expenseId}`
+
 /** Each person's part in cents of the expense's own currency, or null when the split does not add up. */
 export function nativeShares(e: Pick<SplitExpense, 'amount' | 'split'>): Record<string, number> | null {
   const total = cents(e.amount)
@@ -50,6 +96,10 @@ export function nativeShares(e: Pick<SplitExpense, 'amount' | 'split'>): Record<
   if (e.split.mode === 'equal') {
     const among = [...new Set(e.split.among)]
     return among.length ? allocate(total, Object.fromEntries(among.map(id => [id, 1]))) : null
+  }
+  if (e.split.mode === 'items') {
+    const b = itemBill(e.split)
+    return !b.problem && !b.unassigned.length && b.after === total ? Object.fromEntries(Object.entries(b.people).filter(([, p]) => p.after > 0).map(([id, p]) => [id, p.after])) : null
   }
   const out = Object.fromEntries(Object.entries(e.split.amounts).map(([id, n]) => [id, cents(n)]).filter(([, c]) => c !== 0)) as Record<string, number>
   const vals = Object.values(out)
@@ -75,6 +125,10 @@ export function homeShares(e: SplitExpense, trip: Pick<SplitTrip, 'home' | 'cash
 export const paymentHome = (p: SplitPayment, home: string): number | null => (p.currency === home ? cents(p.amount) : p.rate && p.rate > 0 ? cents(p.amount * p.rate) : null)
 
 export const tripsOf = (s: Splits) => Object.values(s).filter((r): r is SplitTrip => r.kind === 'trip').sort((a, b) => b.createdAt - a.createdAt)
+export const profileOf = (s: Splits) => { const p = s[PROFILE]; return p?.kind === 'profile' ? p : undefined }
+export const groupsOf = (s: Splits) => Object.values(s).filter((r): r is SplitGroup => r.kind === 'group').sort((a, b) => a.name.localeCompare(b.name))
+/** Who an expense is divided between. */
+export const sharers = (r: SplitRule): string[] => (r.mode === 'equal' ? r.among : r.mode === 'exact' ? Object.keys(r.amounts).filter(k => r.amounts[k] > 0) : [...new Set(r.items.flatMap(i => i.who))])
 export const expensesOf = (s: Splits, tripId: string) => Object.values(s).filter((r): r is SplitExpense => r.kind === 'expense' && r.tripId === tripId).sort((a, b) => b.date.localeCompare(a.date) || b.at - a.at)
 export const paymentsOf = (s: Splits, tripId: string) => Object.values(s).filter((r): r is SplitPayment => r.kind === 'payment' && r.tripId === tripId).sort((a, b) => b.date.localeCompare(a.date) || b.at - a.at)
 
@@ -82,17 +136,18 @@ export interface Part { currency: string; method: Method; native: number; home: 
 export interface PersonBalance {
   person: SplitPerson
   owed: number          // home cents: their share of everything that has a rate
+  fee: number           // home cents: the trip's exchange fee, only when they owe something foreign
   paid: number          // home cents they gave back
-  balance: number       // owed - paid: positive = they owe you, negative = you owe them
+  balance: number       // owed + fee - paid: positive = they owe you, negative = you owe them
   parts: Part[]         // what the debt is made of, before repayments
   noRate: Record<string, number>   // native cents that could not be converted yet, by currency
 }
-export interface TripTotals { total: number; mine: number; owed: number; paid: number; outstanding: number; credit: number; people: PersonBalance[]; needRate: SplitExpense[]; broken: SplitExpense[] }
+export interface TripTotals { total: number; mine: number; owed: number; fees: number; paid: number; outstanding: number; credit: number; people: PersonBalance[]; needRate: SplitExpense[]; broken: SplitExpense[] }
 
 /** Everything the Split page shows for one trip. Amounts are in cents. */
 export function tripTotals(s: Splits, trip: SplitTrip): TripTotals {
-  const by = new Map<string, PersonBalance>(trip.people.map(p => [p.id, { person: p, owed: 0, paid: 0, balance: 0, parts: [], noRate: {} }]))
-  const out: TripTotals = { total: 0, mine: 0, owed: 0, paid: 0, outstanding: 0, credit: 0, people: [], needRate: [], broken: [] }
+  const by = new Map<string, PersonBalance>(trip.people.map(p => [p.id, { person: p, owed: 0, fee: 0, paid: 0, balance: 0, parts: [], noRate: {} }]))
+  const out: TripTotals = { total: 0, mine: 0, owed: 0, fees: 0, paid: 0, outstanding: 0, credit: 0, people: [], needRate: [], broken: [] }
   for (const e of expensesOf(s, trip.id)) {
     const native = nativeShares(e)
     if (!native) { out.broken.push(e); continue }
@@ -113,8 +168,9 @@ export function tripTotals(s: Splits, trip: SplitTrip): TripTotals {
   }
   for (const p of paymentsOf(s, trip.id)) { const b = by.get(p.personId); if (b) b.paid += paymentHome(p, trip.home) ?? 0 }
   for (const b of by.values()) {
-    b.balance = b.owed - b.paid
-    out.owed += b.owed; out.paid += b.paid
+    b.fee = trip.fxFee && b.parts.some(p => p.currency !== trip.home) ? cents(trip.fxFee) : 0
+    b.balance = b.owed + b.fee - b.paid
+    out.owed += b.owed; out.fees += b.fee; out.paid += b.paid
     if (b.balance > 0) out.outstanding += b.balance; else out.credit -= b.balance
   }
   out.people = [...by.values()]
@@ -129,10 +185,10 @@ export function personRate(b: PersonBalance, currency: string): number | null {
 }
 
 /** A trip and everything in it, for deleting together. */
-export const tripIds = (s: Splits, tripId: string) => Object.values(s).filter(r => r.id === tripId || (r.kind !== 'trip' && r.tripId === tripId)).map(r => r.id)
+export const tripIds = (s: Splits, tripId: string) => Object.values(s).filter(r => r.id === tripId || ('tripId' in r && r.tripId === tripId)).map(r => r.id)
 /** People who appear in an expense or repayment cannot be removed from the trip without losing what they owe. */
 export const personInUse = (s: Splits, tripId: string, personId: string) =>
-  expensesOf(s, tripId).some(e => (e.split.mode === 'equal' ? e.split.among.includes(personId) : (e.split.amounts[personId] ?? 0) > 0)) || paymentsOf(s, tripId).some(p => p.personId === personId)
+  expensesOf(s, tripId).some(e => sharers(e.split).includes(personId)) || paymentsOf(s, tripId).some(p => p.personId === personId)
 
 /**
  * What the dashboard should count. Pure and re-derived every time; nothing is written back to the transactions:
@@ -194,25 +250,34 @@ const pos = (x: unknown): x is number => num(x) && x > 0 && x < 1e9
 const id = (x: unknown): x is string => typeof x === 'string' && x.length > 0 && x.length < 300 && x !== '__proto__'
 const ccy = (x: unknown): x is string => typeof x === 'string' && /^[A-Z]{3}$/.test(x)
 const day = (x: unknown): x is string => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x)
+/** One plain address: no spaces, lists or header tricks. */
+export const isEmail = (x: unknown): x is string => typeof x === 'string' && x.length <= 254 && /^[^\s@<>,;:"()[\]\\]+@[^\s@<>,;:"()[\]\\]+\.[^\s@<>,;:"()[\]\\]+$/.test(x)
+export const isPhone = (x: unknown): x is string => typeof x === 'string' && x.length <= 30 && /^\+?[\d\s().-]+$/.test(x) && x.replace(/\D/g, '').length >= 7
 const text = (x: unknown, max: number) => (typeof x === 'string' ? x.slice(0, max) : '')
 
 function cleanRec(x: unknown): SplitRec | null {
   if (!isObj(x) || !id(x.id) || !num(x.at)) return null
-  if (x.kind === 'trip') {
-    if (!ccy(x.home) || !Array.isArray(x.people)) return null
-    const people = x.people.filter((p: any) => isObj(p) && id(p.id) && p.id !== ME && text(p.name, 60)).slice(0, 50).map((p: any) => ({ id: p.id, name: text(p.name, 60) }))
+  if (x.kind === 'profile') return x.id === PROFILE ? { id: PROFILE, kind: 'profile', at: x.at, name: text(x.name, 60), payTo: isEmail(x.payTo) ? x.payTo : '' } : null
+  if (x.kind === 'trip' || x.kind === 'group') {
+    if (!Array.isArray(x.people)) return null
+    const people = x.people.filter((p: any) => isObj(p) && id(p.id) && p.id !== ME && text(p.name, 60)).slice(0, 50).map((p: any) => ({ id: p.id, name: text(p.name, 60), ...(isEmail(p.email) ? { email: p.email } : {}), ...(isPhone(p.phone) ? { phone: p.phone } : {}) }))
+    if (x.kind === 'group') return { id: x.id, kind: 'group', at: x.at, name: text(x.name, 80) || 'Group', people }
+    if (!ccy(x.home)) return null
     const cashRates = isObj(x.cashRates) ? Object.fromEntries(Object.entries(x.cashRates).filter(([k, v]) => ccy(k) && pos(v)).slice(0, 20)) as Record<string, number> : {}
-    return { id: x.id, kind: 'trip', at: x.at, name: text(x.name, 80) || 'Trip', home: x.home, people, createdAt: num(x.createdAt) ? x.createdAt : x.at, ...(Object.keys(cashRates).length ? { cashRates } : {}) }
+    return { id: x.id, kind: 'trip', at: x.at, name: text(x.name, 80) || 'Trip', home: x.home, people, createdAt: num(x.createdAt) ? x.createdAt : x.at, ...(Object.keys(cashRates).length ? { cashRates } : {}),
+      ...(pos(x.fxFee) && x.fxFee <= 100 ? { fxFee: x.fxFee } : {}), ...(isObj(x.asked) ? { asked: Object.fromEntries(Object.entries(x.asked).filter(([k, a]) => id(k) && isObj(a) && num(a.at) && num(a.amount)).slice(0, 50).map(([k, a]) => [k, { at: a.at, via: a.via === 'email' ? 'email' : 'message', amount: a.amount }])) } : {}) }
   }
   if (!id(x.tripId) || !day(x.date) || !pos(x.amount) || !ccy(x.currency)) return null
   const base = { id: x.id, at: x.at, tripId: x.tripId, date: x.date, amount: x.amount, currency: x.currency, ...(id(x.txnId) ? { txnId: x.txnId } : {}), ...(pos(x.rate) ? { rate: x.rate } : {}) }
   if (x.kind === 'payment') return id(x.personId) ? { ...base, kind: 'payment', personId: x.personId, method: x.method === 'cash' || x.method === 'other' ? x.method : 'etransfer' } : null
   if (x.kind !== 'expense' || !isObj(x.split)) return null
   const split: SplitRule | null = x.split.mode === 'equal' && Array.isArray(x.split.among) ? { mode: 'equal', among: x.split.among.filter(id).slice(0, 51) }
-    : x.split.mode === 'exact' && isObj(x.split.amounts) ? { mode: 'exact', amounts: Object.fromEntries(Object.entries(x.split.amounts).filter(([k, v]) => id(k) && num(v)).slice(0, 51)) as Record<string, number> } : null
+    : x.split.mode === 'exact' && isObj(x.split.amounts) ? { mode: 'exact', amounts: Object.fromEntries(Object.entries(x.split.amounts).filter(([k, v]) => id(k) && num(v)).slice(0, 51)) as Record<string, number> }
+    : x.split.mode === 'items' && Array.isArray(x.split.items) && num(x.split.tax) ? { mode: 'items', tax: x.split.tax, ...(num(x.split.extra) && x.split.extra ? { extra: x.split.extra } : {}),
+      items: x.split.items.filter((i: unknown) => isObj(i) && num(i.price) && Array.isArray(i.who)).slice(0, 300).map((i: any) => ({ name: text(i.name, 200), price: i.price, who: i.who.filter(id).slice(0, 51), ...(i.untaxed === true ? { untaxed: true } : {}) })) } : null
   if (!split) return null
   return { ...base, kind: 'expense', description: text(x.description, 120), method: x.method === 'cash' ? 'cash' : 'card', category: text(x.category, 200) || 'Other', split,
-    ...(pos(x.charged) ? { charged: x.charged } : {}), ...(pos(x.refRate) ? { refRate: x.refRate } : {}), ...(x.skipMine === true ? { skipMine: true } : {}) }
+    ...(pos(x.charged) ? { charged: x.charged } : {}), ...(pos(x.refRate) ? { refRate: x.refRate } : {}), ...(x.hasImage === true ? { hasImage: true } : {}), ...(x.skipMine === true ? { skipMine: true } : {}) }
 }
 /** Accepts only well formed records of a sane size (used by the server and when reading local storage). */
 export function sanitizeSplits(v: unknown, gone: unknown): SplitSync {
